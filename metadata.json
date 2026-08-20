@@ -1,0 +1,6 @@
+{
+  "name": "New Sports",
+  "description": "Portal esportivo com placares de futebol em tempo real, notícias, notas rápidas, calendário, incidentes e notificações instantâneas.",
+  "requestFramePermissions": ["notifications"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
