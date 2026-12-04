@@ -1,280 +1,73 @@
 import { Response } from 'express';
-import { SofascoreProvider } from './sofascore';
+import { sportsProvider } from './provider';
 import { db } from './db';
-import { AppNotification, Match, Incident } from '../src/types';
-import { extractPlayerAndTeam, translateCommentary } from '../src/utils/sportsTranslator';
+import type { AppNotification, Incident, Match } from '../src/types';
 
+const LIVE_STATUSES = new Set(['inprogress', '1st_half', 'halftime', '2nd_half', 'extratime', 'penalties']);
 class PollingEngine {
   private intervalId: NodeJS.Timeout | null = null;
-  private isRunning: boolean = false;
-  private sseClients: Set<Response> = new Set();
-  private stats = {
-    totalPolls: 0,
-    goalsDetected: 0,
-    cardsDetected: 0,
-    substitutionsDetected: 0,
-    lastPollTime: 0,
-    lastError: null as string | null
-  };
-
-  start(intervalMs = 12000) {
-    if (this.isRunning) return;
-    this.isRunning = true;
-    console.log(`[PollingEngine] Started live sports polling loop (${intervalMs / 1000}s interval)`);
-    
-    // Initial run immediately
-    this.poll();
-
-    this.intervalId = setInterval(() => {
-      this.poll();
-    }, intervalMs);
-  }
-
-  stop() {
-    if (this.intervalId) {
-      clearInterval(this.intervalId);
-      this.intervalId = null;
-    }
-    this.isRunning = false;
-  }
-
-  // Register SSE Client
-  addSseClient(res: Response) {
-    this.sseClients.add(res);
-    res.on('close', () => {
-      this.sseClients.delete(res);
-    });
-  }
-
-  // Broadcast event to all SSE clients
-  broadcast(event: string, data: any) {
-    const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const client of this.sseClients) {
-      try {
-        client.write(payload);
-      } catch (err) {
-        this.sseClients.delete(client);
-      }
-    }
-  }
-
-  // Polling step
+  private running = false;
+  private polling = false;
+  private readonly sseClients = new Set<Response>();
+  private readonly incidentsPrimed = new Set<string>();
+  private readonly stats = { totalPolls: 0, goalsDetected: 0, cardsDetected: 0, substitutionsDetected: 0, lastPollTime: 0, lastError: null as string | null };
+  start(intervalMs = 15000) { if (this.running) return; this.running = true; console.info(`[PollingEngine] polling global a cada ${intervalMs} ms`); void this.poll(); this.intervalId = setInterval(() => { void this.poll(); }, intervalMs); }
+  stop() { if (this.intervalId) clearInterval(this.intervalId); this.intervalId = null; this.running = false; }
+  addSseClient(res: Response) { this.sseClients.add(res); res.on('close', () => this.sseClients.delete(res)); }
+  broadcast(event: string, data: unknown) { const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`; for (const client of this.sseClients) { if (client.writableEnded || client.destroyed) { this.sseClients.delete(client); continue; } try { client.write(message); } catch { this.sseClients.delete(client); } } }
   async poll() {
-    this.stats.totalPolls++;
-    this.stats.lastPollTime = Date.now();
-
+    if (this.polling) return; this.polling = true; this.stats.totalPolls += 1; this.stats.lastPollTime = Date.now();
     try {
-      // 1. Fetch live matches from Sofascore provider
-      const liveMatches = await SofascoreProvider.getLiveMatches();
-      
-      // Broadcast fresh live scores to connected clients
-      this.broadcast('live_update', { matches: liveMatches, timestamp: Date.now() });
-
-      // 2. Loop through active matches to detect score changes and new incidents
-      for (const match of liveMatches.slice(0, 10)) { // top 10 active matches
-        const matchId = match.id || match.externalId;
-        const currentHomeScore = match.homeScore?.current ?? 0;
-        const currentAwayScore = match.awayScore?.current ?? 0;
-        const currentStatus = match.status;
-
-        const previousScore = db.getLastMatchScore(matchId);
-
-        if (previousScore) {
-          // Detect Home Goal
-          if (currentHomeScore > previousScore.home) {
-            this.handleGoalDetected(match, 'home', currentHomeScore, currentAwayScore);
-          }
-          // Detect Away Goal
-          if (currentAwayScore > previousScore.away) {
-            this.handleGoalDetected(match, 'away', currentHomeScore, currentAwayScore);
-          }
-          // Detect Match Period Change (e.g. Halftime or Ended)
-          if (currentStatus !== previousScore.status) {
-            this.handleStatusChange(match, previousScore.status, currentStatus);
-          }
+      const matches = await sportsProvider.live();
+      this.broadcast('live_update', { matches, timestamp: Date.now() });
+      for (const match of matches) {
+        if (!LIVE_STATUSES.has(match.status)) continue;
+        const id = String(match.id || match.externalId);
+        const home = match.homeScore?.current ?? 0; const away = match.awayScore?.current ?? 0;
+        const previous = db.getLastMatchScore(id);
+        if (previous) {
+          if (home > previous.home) this.handleGoalDetected(match, 'home', home, away);
+          if (away > previous.away) this.handleGoalDetected(match, 'away', home, away);
+          if (match.status !== previous.status) this.handleStatusChange(match, previous.status, match.status);
         }
-
-        // Save new score state
-        db.setLastMatchScore(matchId, {
-          home: currentHomeScore,
-          away: currentAwayScore,
-          status: currentStatus
-        });
-
-        // 3. Process incidents if match is in-progress
-        if (match.status !== 'notstarted' && match.status !== 'scheduled') {
-          this.checkIncidents(match);
-        }
+        db.setLastMatchScore(id, { home, away, status: match.status });
+        await this.checkIncidents(match);
       }
-
       this.stats.lastError = null;
-    } catch (err: any) {
-      this.stats.lastError = err.message || String(err);
-      console.error('[PollingEngine] Error during poll:', err);
-    }
+    } catch (error) { this.stats.lastError = error instanceof Error ? error.message : String(error); console.error('[PollingEngine]', error); }
+    finally { this.polling = false; }
   }
-
   private async checkIncidents(match: Match) {
-    const matchId = match.id || match.externalId;
+    const id = String(match.id || match.externalId);
     try {
-      const incidents = await SofascoreProvider.getMatchIncidents(matchId);
-      for (const inc of incidents) {
-        const incidentId = inc.id || `${inc.time}_${inc.type}_${inc.player?.name || 'p'}`;
-        if (!db.isIncidentKnown(matchId, incidentId)) {
-          // New incident!
-          db.registerIncident(matchId, incidentId);
-          this.processNewIncident(match, inc);
-        }
-      }
-    } catch (e) {
-      // ignore
-    }
+      const incidents = await sportsProvider.incidents(id) || [];
+      if (!this.incidentsPrimed.has(id)) { incidents.forEach(incident => db.registerIncident(id, incident.id)); this.incidentsPrimed.add(id); return; }
+      for (const incident of incidents) { if (db.isIncidentKnown(id, incident.id)) continue; db.registerIncident(id, incident.id); this.processNewIncident(match, incident); }
+    } catch (error) { console.warn(`[PollingEngine] incidents ${id}:`, error); }
   }
-
-  private processNewIncident(match: Match, inc: Incident) {
-    const defaultTeamName = inc.isHome ? match.homeTeam.name : match.awayTeam.name;
-    const { playerName: parsedPlayer, teamName: parsedTeam } = extractPlayerAndTeam(inc.text);
-    const resolvedPlayerName = inc.player?.name || parsedPlayer || 'Jogador';
-    const resolvedTeamName = parsedTeam || defaultTeamName;
-
-    if (inc.type === 'yellowCard' || inc.type === 'redCard' || inc.type === 'yellowRedCard') {
-      this.stats.cardsDetected++;
-      const isRed = inc.type === 'redCard' || inc.type === 'yellowRedCard';
-      const cardEmoji = isRed ? '🟥' : '🟨';
-      const cardTypeLabel = isRed ? 'CARTÃO VERMELHO' : 'CARTÃO AMARELO';
-
-      // Build clean reason if specifically present (e.g. "por falta dura" or "por reclamação")
-      let cleanReason = '';
-      if (inc.reason) {
-        const tr = translateCommentary(inc.reason);
-        if (!tr.toLowerCase().includes('cartão') && !tr.toLowerCase().includes(resolvedPlayerName.toLowerCase())) {
-          cleanReason = ` — ${tr}`;
-        }
-      }
-
-      const messageText = `${resolvedPlayerName} (${resolvedTeamName}) aos ${inc.time}'${cleanReason}`;
-
-      const notif: Omit<AppNotification, 'id' | 'timestamp' | 'read'> = {
-        type: 'CARD',
-        title: `${cardEmoji} ${cardTypeLabel}: ${resolvedPlayerName}`,
-        message: messageText,
-        matchId: match.id,
-        homeTeam: match.homeTeam.name,
-        awayTeam: match.awayTeam.name,
-        score: `${match.homeScore.current ?? 0} x ${match.awayScore.current ?? 0}`,
-        minute: inc.time
-      };
-      const created = db.addNotification(notif);
-      this.broadcast('notification', created);
-    } else if (inc.type === 'substitution') {
-      this.stats.substitutionsDetected++;
-    }
+  private processNewIncident(match: Match, incident: Incident) {
+    const player = incident.player?.name || incident.playerIn?.name || 'Jogador';
+    if (incident.type === 'yellowCard' || incident.type === 'redCard' || incident.type === 'yellowRedCard') {
+      this.stats.cardsDetected += 1; const red = incident.type !== 'yellowCard';
+      const notification = db.addNotification({ type: 'CARD', title: `${red ? '🟥 CARTÃO VERMELHO' : '🟨 CARTÃO AMARELO'}: ${player}`, message: `${player} (${incident.isHome ? match.homeTeam.name : match.awayTeam.name}) aos ${incident.time}'`, matchId: match.id, homeTeam: match.homeTeam.name, awayTeam: match.awayTeam.name, score: `${match.homeScore.current ?? 0} x ${match.awayScore.current ?? 0}`, minute: incident.time });
+      this.broadcast('notification', notification);
+    } else if (incident.type === 'substitution') this.stats.substitutionsDetected += 1;
+    else if (incident.type === 'goal') this.broadcast('match_incident', { matchId: match.id, incident });
   }
-
-  private handleGoalDetected(match: Match, side: 'home' | 'away', homeScore: number, awayScore: number) {
-    this.stats.goalsDetected++;
-    const scoringTeam = side === 'home' ? match.homeTeam : match.awayTeam;
-    
-    console.log(`[PollingEngine] ⚽ GOAL DETECTED! ${match.homeTeam.name} ${homeScore} x ${awayScore} ${match.awayTeam.name}`);
-
-    const notif: Omit<AppNotification, 'id' | 'timestamp' | 'read'> = {
-      type: 'GOAL',
-      title: `⚽ GOOOOL DO ${scoringTeam.name.toUpperCase()}!`,
-      message: `${match.homeTeam.name} ${homeScore} x ${awayScore} ${match.awayTeam.name} (${match.minute || 'Ao Vivo'})`,
-      matchId: match.id,
-      homeTeam: match.homeTeam.name,
-      awayTeam: match.awayTeam.name,
-      score: `${homeScore} x ${awayScore}`,
-      minute: match.minute
-    };
-
-    const created = db.addNotification(notif);
-    this.broadcast('notification', created);
-    this.broadcast('goal_alert', {
-      matchId: match.id,
-      match,
-      scoringTeam: scoringTeam.name,
-      newScore: `${homeScore} x ${awayScore}`,
-      minute: match.minute
-    });
+  private handleGoalDetected(match: Match, side: 'home' | 'away', home: number, away: number) {
+    this.stats.goalsDetected += 1; const team = side === 'home' ? match.homeTeam : match.awayTeam;
+    const notification = db.addNotification({ type: 'GOAL', title: `⚽ GOOOL DO ${team.name.toUpperCase()}!`, message: `${match.homeTeam.name} ${home} x ${away} ${match.awayTeam.name} (${match.minute || 'Ao vivo'})`, matchId: match.id, homeTeam: match.homeTeam.name, awayTeam: match.awayTeam.name, score: `${home} x ${away}`, minute: match.minute });
+    this.broadcast('notification', notification); this.broadcast('goal_alert', { matchId: match.id, match, scoringTeam: team.name, newScore: `${home} x ${away}`, minute: match.minute });
   }
-
-  private handleStatusChange(match: Match, oldStatus: string, newStatus: string) {
-    if (newStatus === '1st_half' && (oldStatus === 'notstarted' || oldStatus === 'scheduled')) {
-      const notif = db.addNotification({
-        type: 'MATCH_START',
-        title: `⏱️ BOLA ROLANDO!`,
-        message: `${match.homeTeam.name} x ${match.awayTeam.name} começou!`,
-        matchId: match.id,
-        homeTeam: match.homeTeam.name,
-        awayTeam: match.awayTeam.name
-      });
-      this.broadcast('notification', notif);
-    } else if (newStatus === 'finished' && oldStatus !== 'finished') {
-      const notif = db.addNotification({
-        type: 'MATCH_END',
-        title: `🏁 FIM DE JOGO!`,
-        message: `${match.homeTeam.name} ${match.homeScore.current ?? 0} x ${match.awayScore.current ?? 0} ${match.awayTeam.name}`,
-        matchId: match.id,
-        homeTeam: match.homeTeam.name,
-        awayTeam: match.awayTeam.name,
-        score: `${match.homeScore.current ?? 0} x ${match.awayScore.current ?? 0}`
-      });
-      this.broadcast('notification', notif);
-    }
+  private handleStatusChange(match: Match, oldStatus: string, status: string) {
+    let type: AppNotification['type'] | null = null; let title = ''; let message = '';
+    if (LIVE_STATUSES.has(status) && !LIVE_STATUSES.has(oldStatus)) { type = 'MATCH_START'; title = '⏱️ BOLA ROLANDO!'; message = `${match.homeTeam.name} x ${match.awayTeam.name} começou!`; }
+    else if (status === 'halftime' && oldStatus !== 'halftime') { type = 'SYSTEM'; title = '⏸️ INTERVALO'; message = `${match.homeTeam.name} x ${match.awayTeam.name} chegou ao intervalo.`; }
+    else if (status === 'finished' && oldStatus !== 'finished') { type = 'MATCH_END'; title = '🏁 FIM DE JOGO'; message = `${match.homeTeam.name} ${match.homeScore.current ?? 0} x ${match.awayScore.current ?? 0} ${match.awayTeam.name}`; }
+    if (!type) return; const notification = db.addNotification({ type, title, message, matchId: match.id, homeTeam: match.homeTeam.name, awayTeam: match.awayTeam.name }); this.broadcast('notification', notification);
   }
-
-  // Simulation test helper for user / admin verification
-  triggerSimulatedGoal(teamName = 'Palmeiras', opponentName = 'Flamengo', newScore = '3 x 1', scorer = 'Raphael Veiga', minute = "78'") {
-    this.stats.goalsDetected++;
-    const notif = db.addNotification({
-      type: 'GOAL',
-      title: `⚽ GOOOOL DO ${teamName.toUpperCase()}!`,
-      message: `${teamName} ${newScore} ${opponentName} — ${minute} (${scorer})`,
-      matchId: 1189201,
-      homeTeam: teamName,
-      awayTeam: opponentName,
-      score: newScore,
-      minute
-    });
-
-    this.broadcast('notification', notif);
-    this.broadcast('goal_alert', {
-      matchId: 1189201,
-      scoringTeam: teamName,
-      newScore,
-      scorer,
-      minute
-    });
-
-    return notif;
-  }
-
-  triggerSimulatedCard(teamName = 'Flamengo', player = 'Gerson', isRed = false, minute = "81'") {
-    this.stats.cardsDetected++;
-    const cardEmoji = isRed ? '🟥' : '🟨';
-    const cardLabel = isRed ? 'CARTÃO VERMELHO' : 'CARTÃO AMARELO';
-    const notif = db.addNotification({
-      type: 'CARD',
-      title: `${cardEmoji} ${cardLabel}: ${player}`,
-      message: `${player} (${teamName}) aos ${minute}`,
-      matchId: 1189201,
-      homeTeam: 'Palmeiras',
-      awayTeam: 'Flamengo',
-      minute
-    });
-
-    this.broadcast('notification', notif);
-    return notif;
-  }
-
-  getStats() {
-    return {
-      ...this.stats,
-      connectedClients: this.sseClients.size,
-      isRunning: this.isRunning
-    };
-  }
+  triggerSimulatedGoal(team = 'Palmeiras', opponent = 'Flamengo', score = '2 x 0', scorer = 'Jogador', minute: string | number = "67'") { const notification = db.addNotification({ type: 'GOAL', title: `⚽ GOOOL DO ${team.toUpperCase()}!`, message: `${team} ${score} ${opponent} — ${minute} (${scorer})`, matchId: 'simulado', homeTeam: team, awayTeam: opponent, score, minute }); this.broadcast('notification', notification); this.broadcast('goal_alert', { matchId: 'simulado', scoringTeam: team, newScore: score, scorer, minute }); return notification; }
+  triggerSimulatedCard(team = 'Flamengo', player = 'Jogador', isRed = false, minute: string | number = "81'") { const notification = db.addNotification({ type: 'CARD', title: `${isRed ? '🟥 VERMELHO' : '🟨 AMARELO'}: ${player}`, message: `${player} (${team}) aos ${minute}`, matchId: 'simulado', homeTeam: 'Palmeiras', awayTeam: team, minute }); this.broadcast('notification', notification); return notification; }
+  getStats() { return { ...this.stats, connectedClients: this.sseClients.size, isRunning: this.running, polling: this.polling }; }
 }
-
 export const pollingEngine = new PollingEngine();
