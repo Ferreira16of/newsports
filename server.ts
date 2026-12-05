@@ -20,7 +20,7 @@ async function startServer() {
   pollingEngine.start(15000);
 
   app.get('/api/health', (_req: Request, res: Response) => res.json({ status: 'ok', time: new Date().toISOString(), provider: 'Sofascore → ESPN fallback' }));
-  app.post('/api/upload', (req: Request, res: Response) => {
+  app.post('/api/upload', requireAdmin, (req: Request, res: Response) => {
     const { image, name } = req.body || {};
     if (typeof image !== 'string' || !/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(image) || image.length > 2_500_000) return res.status(400).json({ error: 'Imagem inválida ou acima do limite.' });
     return res.json({ url: image, name: stringField(name, 120) ? name : 'imagem-new-sports' });
@@ -54,17 +54,17 @@ async function startServer() {
   });
   app.get('/api/articles', (req, res) => res.json(db.getArticles(typeof req.query.category === 'string' ? req.query.category.slice(0, 80) : undefined, typeof req.query.tag === 'string' ? req.query.tag.slice(0, 80) : undefined, typeof req.query.search === 'string' ? req.query.search.slice(0, 120) : undefined)));
   app.get('/api/articles/:slug', (req, res) => { const article = db.getArticleBySlug(req.params.slug.slice(0, 180)); if (!article) return res.status(404).json({ error: 'Matéria não encontrada.' }); article.views = (article.views || 0) + 1; res.json(article); });
-  app.post('/api/articles', (req, res) => {
+  app.post('/api/articles', requireAdmin, (req, res) => {
     const body = req.body || {};
     if (!stringField(body.title, 180) || !stringField(body.content, 30000)) return res.status(400).json({ error: 'Título e conteúdo são obrigatórios.' });
     if (body.coverImage && (!stringField(body.coverImage, 2_500_000) || !/^(https:\/\/|data:image\/)/i.test(body.coverImage))) return res.status(400).json({ error: 'Imagem inválida.' });
     const created = db.addArticle({ title: body.title.trim(), subtitle: stringField(body.subtitle, 300) ? body.subtitle.trim() : '', content: body.content.trim(), coverImage: stringField(body.coverImage, 2_500_000) ? body.coverImage : '', author: { name: stringField(body.author?.name, 100) ? body.author.name.trim() : 'Redação New Sports', role: stringField(body.author?.role, 100) ? body.author.role.trim() : 'Jornalista esportivo', avatar: stringField(body.author?.avatar, 1000) ? body.author.avatar : '' }, category: stringField(body.category, 80) ? body.category : 'Geral', tags: Array.isArray(body.tags) ? body.tags.filter((tag: unknown) => stringField(tag, 40)).slice(0, 12) : [], featured: body.featured === true });
     pollingEngine.broadcast('new_article', created); res.status(201).json(created);
   });
-  app.delete('/api/articles/:id', (req, res) => db.deleteArticle(req.params.id) ? res.json({ success: true }) : res.status(404).json({ error: 'Matéria não encontrada.' }));
+  app.delete('/api/articles/:id', requireAdmin, (req, res) => db.deleteArticle(req.params.id) ? res.json({ success: true }) : res.status(404).json({ error: 'Matéria não encontrada.' }));
   app.get('/api/notes', (req, res) => res.json(db.getQuickNotes(typeof req.query.category === 'string' ? req.query.category.slice(0, 80) : undefined)));
-  app.post('/api/notes', (req, res) => { const body = req.body || {}; if (!stringField(body.text, 800)) return res.status(400).json({ error: 'Texto da nota obrigatório (até 800 caracteres).' }); const note = db.addQuickNote({ text: body.text.trim(), category: stringField(body.category, 60) ? body.category : 'URGENTE', imageUrl: stringField(body.imageUrl, 2000) ? body.imageUrl : undefined, authorName: stringField(body.authorName, 100) ? body.authorName : 'Redação New Sports' }); pollingEngine.broadcast('quick_note', note); res.status(201).json(note); });
-  app.delete('/api/notes/:id', (req, res) => db.deleteQuickNote(req.params.id) ? res.json({ success: true }) : res.status(404).json({ error: 'Nota não encontrada.' }));
+  app.post('/api/notes', requireAdmin, (req, res) => { const body = req.body || {}; if (!stringField(body.text, 800)) return res.status(400).json({ error: 'Texto da nota obrigatório (até 800 caracteres).' }); const note = db.addQuickNote({ text: body.text.trim(), category: stringField(body.category, 60) ? body.category : 'URGENTE', imageUrl: stringField(body.imageUrl, 2000) ? body.imageUrl : undefined, authorName: stringField(body.authorName, 100) ? body.authorName : 'Redação New Sports' }); pollingEngine.broadcast('quick_note', note); res.status(201).json(note); });
+  app.delete('/api/notes/:id', requireAdmin, (req, res) => db.deleteQuickNote(req.params.id) ? res.json({ success: true }) : res.status(404).json({ error: 'Nota não encontrada.' }));
   app.get('/api/notifications', (_req, res) => res.json(db.getNotifications()));
   app.post('/api/notifications/read/:id', (req, res) => { db.markNotificationAsRead(req.params.id); res.json({ success: true }); });
   app.post('/api/notifications/read-all', (_req, res) => { db.markAllNotificationsAsRead(); res.json({ success: true }); });
