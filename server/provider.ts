@@ -9,7 +9,8 @@ export interface SportsDataProvider {
 
 const CACHE = new Map<string, { value: unknown; expires: number }>();
 const TTL = { live: 8_000, match: 8_000, incidents: 8_000, calendar: 60_000 };
-const liveStatus = new Set(['inprogress', '1st_half', '2nd_half', 'halftime', 'extratime', 'penalties']);
+const LIVE_STATUSES = new Set(['inprogress', '1st_half', '2nd_half', 'halftime', 'extratime', 'penalties']);
+const validEventId = (id: string) => /^\d{1,20}$/.test(id);
 
 async function requestJson(url: string, timeout = 5_000): Promise<any> {
   const controller = new AbortController();
@@ -54,7 +55,7 @@ function fromSofascore(e: any): Match {
     tournament: { id: String(e.tournament?.id ?? ''), name: e.tournament?.name || e.tournament?.uniqueTournament?.name || 'Futebol', country: e.tournament?.category?.name },
     homeTeam: { id: String(e.homeTeam?.id ?? ''), name: e.homeTeam?.name || 'Mandante', shortName: e.homeTeam?.shortName, logo: e.homeTeam?.id ? `https://api.sofascore.app/api/v1/team/${e.homeTeam.id}/image` : undefined },
     awayTeam: { id: String(e.awayTeam?.id ?? ''), name: e.awayTeam?.name || 'Visitante', shortName: e.awayTeam?.shortName, logo: e.awayTeam?.id ? `https://api.sofascore.app/api/v1/team/${e.awayTeam.id}/image` : undefined },
-    homeScore: { current: e.homeScore?.current ?? null }, awayScore: { current: e.awayScore?.current ?? null },
+    homeScore: { current: e.homeScore?.current ?? undefined }, awayScore: { current: e.awayScore?.current ?? undefined },
     incidents: [], venue: e.venue?.name,
   };
 }
@@ -72,7 +73,7 @@ function fromEspn(e: any): Match {
     tournament: { id: String(competition.league?.id || e.league?.id || ''), name: competition.league?.name || e.league?.name || 'Futebol', country: e.league?.abbreviation },
     homeTeam: { id: String(home.team?.id || ''), name: home.team?.displayName || home.team?.name || 'Mandante', shortName: home.team?.abbreviation, logo: home.team?.logo },
     awayTeam: { id: String(away.team?.id || ''), name: away.team?.displayName || away.team?.name || 'Visitante', shortName: away.team?.abbreviation, logo: away.team?.logo },
-    homeScore: { current: home.score === undefined ? null : Number(home.score) }, awayScore: { current: away.score === undefined ? null : Number(away.score) },
+    homeScore: { current: home.score == null ? undefined : Number(home.score) }, awayScore: { current: away.score == null ? undefined : Number(away.score) },
     incidents: [], venue: competition.venue?.fullName,
   };
 }
@@ -86,22 +87,22 @@ export class SofascoreProvider implements SportsDataProvider {
       } catch (error) { console.warn('[provider] Sofascore live unavailable:', (error as Error).message); }
       try {
         const data = await requestJson('https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard');
-        return (Array.isArray(data?.events) ? data.events : []).map(fromEspn).filter((m: Match) => liveStatus.has(m.status));
+        return (Array.isArray(data?.events) ? data.events : []).map(fromEspn).filter((m: Match) => LIVE_STATUSES.has(m.status));
       } catch (error) { console.warn('[provider] live fallback unavailable:', (error as Error).message); return []; }
     });
   }
 
   async match(id: string): Promise<Match | null> {
-    if (!/^\d{1,20}$/.test(id)) return null;
+    if (!validEventId(id)) return null;
     return cached(`match:${id}`, TTL.match, async () => {
       try { const data = await requestJson(`https://www.sofascore.com/api/v1/event/${encodeURIComponent(id)}`); if (data?.event) return fromSofascore(data.event); } catch (error) { console.warn('[provider] match lookup:', (error as Error).message); }
       const live = await this.live();
-      return live.find((m) => m.id === id) || null;
+      return live.find(m => m.id === id) || null;
     });
   }
 
   async incidents(id: string): Promise<Match['incidents']> {
-    if (!/^\d{1,20}$/.test(id)) return [];
+    if (!validEventId(id)) return [];
     return cached(`incidents:${id}`, TTL.incidents, async () => {
       try {
         const data = await requestJson(`https://www.sofascore.com/api/v1/event/${encodeURIComponent(id)}/incidents`);
@@ -120,7 +121,6 @@ export class SofascoreProvider implements SportsDataProvider {
   async calendar(date: string): Promise<Match[]> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) throw new Error('Data inválida; use AAAA-MM-DD');
     return cached(`calendar:${date}`, TTL.calendar, async () => {
-      // This endpoint was tested and returned 200 with a broad soccer event set. Never use scheduled-events/{date}.
       const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${date.replaceAll('-', '')}`;
       try { const data = await requestJson(url, 8_000); return (Array.isArray(data?.events) ? data.events : []).map(fromEspn); }
       catch (error) { console.warn('[provider] calendar unavailable:', (error as Error).message); return []; }
