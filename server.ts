@@ -5,6 +5,7 @@ import { SofascoreProvider } from './server/sofascore';
 import { sportsProvider } from './server/provider';
 import { db } from './server/db';
 import { pollingEngine } from './server/pollingEngine';
+import { requireAdmin } from './server/adminAuth';
 
 const PORT = Number(process.env.PORT || 3000);
 const EVENT_ID = /^\d{1,20}$/;
@@ -71,9 +72,9 @@ async function startServer() {
   app.post('/api/follow/team', (req, res) => { const name = req.body?.teamName; if (!stringField(name, 100)) return res.status(400).json({ error: 'Time inválido.' }); res.json({ teamName: name.trim(), followed: db.toggleFollowTeam(name.trim()) }); });
   app.get('/api/follow/status', (_req, res) => res.json({ matches: db.getFollowedMatches(), teams: db.getFollowedTeams() }));
   app.get('/api/events-stream', (req, res) => { res.setHeader('Content-Type', 'text/event-stream'); res.setHeader('Cache-Control', 'no-cache, no-transform'); res.setHeader('Connection', 'keep-alive'); res.flushHeaders?.(); pollingEngine.addSseClient(res); res.write(`event: connected\ndata: ${JSON.stringify({ status: 'connected', time: Date.now() })}\n\n`); const ping = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 25000); req.on('close', () => clearInterval(ping)); });
-  app.post('/api/admin/simulate-goal', (req, res) => { const { team, opponent, score, scorer, minute } = req.body || {}; if (![team, opponent, score, scorer].every(value => stringField(value, 100))) return res.status(400).json({ error: 'Dados de simulação inválidos.' }); res.json({ success: true, notification: pollingEngine.triggerSimulatedGoal(team, opponent, score, scorer, minute) }); });
-  app.post('/api/admin/simulate-card', (req, res) => { const { team, player, isRed, minute } = req.body || {}; if (!stringField(team, 100) || !stringField(player, 100)) return res.status(400).json({ error: 'Dados de simulação inválidos.' }); res.json({ success: true, notification: pollingEngine.triggerSimulatedCard(team, player, isRed === true, minute) }); });
-  app.get('/api/admin/polling-stats', (_req, res) => res.json(pollingEngine.getStats()));
+  app.post('/api/admin/simulate-goal', requireAdmin, (req, res) => { const { team, opponent, score, scorer, minute } = req.body || {}; if (![team, opponent, score, scorer].every(value => stringField(value, 100))) return res.status(400).json({ error: 'Dados de simulação inválidos.' }); res.json({ success: true, notification: pollingEngine.triggerSimulatedGoal(team, opponent, score, scorer, minute) }); });
+  app.post('/api/admin/simulate-card', requireAdmin, (req, res) => { const { team, player, isRed, minute } = req.body || {}; if (!stringField(team, 100) || !stringField(player, 100)) return res.status(400).json({ error: 'Dados de simulação inválidos.' }); res.json({ success: true, notification: pollingEngine.triggerSimulatedCard(team, player, isRed === true, minute) }); });
+  app.get('/api/admin/polling-stats', requireAdmin, (_req, res) => res.json(pollingEngine.getStats()));
 
   if (process.env.NODE_ENV !== 'production') { const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' }); app.use(vite.middlewares); }
   else { const distPath = path.join(process.cwd(), 'dist'); app.use(express.static(distPath, { maxAge: '1h', index: false })); app.get('*', (_req, res) => res.sendFile(path.join(distPath, 'index.html'))); }
