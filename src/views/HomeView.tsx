@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
-import { getArticles, getCalendar, getLiveMatches, getNotes } from '../lib/api';
+import { getArticles, getCalendar, getNotes } from '../lib/api';
 import { formatDateLong, greeting, isLive, timeAgo, todayStr } from '../lib/format';
 import { buildHomeFeed } from '../lib/home';
 import { navigate } from '../lib/router';
@@ -22,10 +22,15 @@ const CHIP_FILTERS: Record<string, { articleCategory?: Article['category']; note
   'notas': { notesOnly: true },
 };
 
-export default function HomeView() {
+/**
+ * Home. O ao vivo vem do App (única fonte de verdade, a mesma da
+ * sidebar/rail/tab bar e do /ao-vivo) via prop — a view NÃO busca
+ * ao vivo por conta própria: numa falha transitória o fetch próprio
+ * zerava o hub enquanto a sidebar mantinha 5 jogos (defeito 4).
+ */
+export default function HomeView({ live }: { live: Match[] }) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [notes, setNotes] = useState<QuickNote[]>([]);
-  const [live, setLive] = useState<Match[]>([]);
   const [today, setToday] = useState<Match[]>([]);
   const [tomorrow, setTomorrow] = useState<Match[]>([]);
   const [dayCounts, setDayCounts] = useState<Record<string, { count: number; hasLive: boolean }>>({});
@@ -33,7 +38,7 @@ export default function HomeView() {
   const [error, setError] = useState('');
   const [chip, setChip] = useState('todas');
 
-  // Notícias e notas: carregam uma vez. Ao vivo/hoje/amanhã: refresh a cada 15s.
+  // Notícias e notas: carregam uma vez.
   useEffect(() => {
     let active = true;
     (async () => {
@@ -56,17 +61,17 @@ export default function HomeView() {
     };
   }, []);
 
+  // Hoje/amanhã (calendário): refresh a cada 15s. O ao vivo NÃO é
+  // buscado aqui — vem do App via prop (única fonte de verdade).
   useEffect(() => {
     let active = true;
     const loadMatches = async () => {
       try {
-        const [l, t, tm] = await Promise.all([
-          getLiveMatches().catch(() => [] as Match[]),
+        const [t, tm] = await Promise.all([
           getCalendar(todayStr()).catch(() => [] as Match[]),
           getCalendar(todayStr(1)).catch(() => [] as Match[]),
         ]);
         if (!active) return;
-        setLive(l.filter(isLive));
         setToday(t);
         setTomorrow(tm);
       } catch {

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, List, RefreshCw, Search, Trophy } from 'lucide-react';
 import type { Incident, Match } from '../types';
-import { getLiveMatches, getMatchIncidents } from '../lib/api';
-import { isLive, updatedAgoLabel } from '../lib/format';
+import { getMatchIncidents } from '../lib/api';
+import { updatedAgoLabel } from '../lib/format';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
 import { Empty, SkeletonRow, competitionColor } from '../components/ui';
 import ScoreRow from '../components/ScoreRow';
@@ -13,11 +13,24 @@ type TimelineIncident = Incident & { match: Match };
  * Console ao vivo (Mixpanel + Monday + Flask): toolbar fixa, linhas
  * expansíveis com eventos inline, grupos colapsáveis com borda lateral,
  * rail de competições (desktop), vista Linha do tempo.
+ *
+ * NÃO busca ao vivo por conta própria: a lista vem do App (única fonte
+ * de verdade, a mesma da sidebar/rail/tab bar). Antes a view tinha seu
+ * próprio fetch com semântica de erro diferente do App — o App zerava a
+ * lista no erro e a view mantinha a última boa, e a página mostrava
+ * "Nenhum jogo ao vivo agora" na sidebar com 5 jogos no hub.
  */
-export default function LiveMatchesView() {
-  const [live, setLive] = useState<Match[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+export default function LiveMatchesView({
+  live,
+  loading,
+  error,
+  onRefresh,
+}: {
+  live: Match[];
+  loading: boolean;
+  error: string;
+  onRefresh: () => void;
+}) {
   const [refreshing, setRefreshing] = useState(false);
   const [league, setLeague] = useState('TODAS');
   const [query, setQuery] = useState('');
@@ -29,26 +42,16 @@ export default function LiveMatchesView() {
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  const fetchLive = async () => {
-    try {
-      const data = await getLiveMatches();
-      setLive(data.filter(isLive));
-      setLastUpdated(Date.now());
-      setError('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível carregar os jogos ao vivo.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
+  // Selo "atualizado há X s": marca a hora sempre que a lista do App muda.
   useEffect(() => {
-    void fetchLive();
-    const timer = window.setInterval(fetchLive, 15000);
-    return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    setLastUpdated(Date.now());
+  }, [live]);
+
+  // O refresh manual (botão) dispara o fetch do App; o spinner para
+  // quando o carregamento dele termina.
+  useEffect(() => {
+    if (!loading) setRefreshing(false);
+  }, [loading]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 5000);
@@ -158,7 +161,7 @@ export default function LiveMatchesView() {
             aria-label="Atualizar placares"
             onClick={() => {
               setRefreshing(true);
-              void fetchLive();
+              onRefresh();
             }}
             type="button"
           >

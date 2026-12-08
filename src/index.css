@@ -89,6 +89,32 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline-offset: 3px;
 }
 
+/* ---------- barras de rolagem (identidade escuro-azul) ---------- */
+/* Página + áreas internas com scroll próprio (sidebar, paleta ⌘K,
+   console ao vivo): finas, thumb azul arredondado, trilho discreto
+   e hover mais claro. WebKit (Chrome/Safari/Edge) + Firefox.
+   As fileiras de chips/pílulas (.pill-row, .comp-chips, .day-strip,
+   .related-strip, .match-segments, .settings-tabs, .editor-rail)
+   escondem a barra de propósito com `scrollbar-width: none` — a
+   regra de classe tem especificidade maior que `*` e continua
+   valendo. No mobile a barra é overlay do sistema; nada aqui força
+   `overflow` nem muda largura de layout. */
+* { scrollbar-width: thin; scrollbar-color: #635bff transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: #635bff;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #7a73ff;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-corner { background: transparent; }
+
 @keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }

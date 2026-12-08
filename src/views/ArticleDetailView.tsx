@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ArrowUp, Check, ChevronLeft, Copy, Share2, Tag } from 'lucide-react';
 import type { Article } from '../types';
 import { getArticle, getArticles, errorMessage } from '../lib/api';
+import { selectRelated } from '../lib/home';
 import { formatDateTime } from '../lib/format';
 import { ARTICLE_BODY_CSS, extractHeadings, renderBody } from '../lib/articleBody';
 import ArticleCover from '../components/ArticleCover';
@@ -70,7 +71,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
         setArticle(data);
         try {
           const rel = await getArticles({ category: data.category });
-          if (active) setRelated(rel.filter((a) => a.slug !== slug).slice(0, 6));
+          if (active) setRelated(selectRelated(rel, slug));
         } catch {
           /* relacionadas são opcionais */
         }

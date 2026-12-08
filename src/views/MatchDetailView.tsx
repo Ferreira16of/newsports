@@ -11,6 +11,7 @@ import {
 import type { Incident, Match, MatchLineups, MatchStats } from '../types';
 import { followPushMatch, getCalendar, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics, errorMessage } from '../lib/api';
 import { formatDateTime, isFinished, isScheduled } from '../lib/format';
+import { selectRoundMatches } from '../lib/match';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import EmptyState from '../components/EmptyState';
 import MatchTimeline from '../components/MatchTimeline';
@@ -115,11 +116,7 @@ export default function MatchDetailView({ id }: { id: string }) {
       const date = new Date(m.startTimestamp < 1_000_000_000_000 ? m.startTimestamp * 1000 : m.startTimestamp);
       const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       getCalendar(dateStr)
-        .then((list) =>
-          setRoundMatches(
-            list.filter((x) => String(x.id) !== String(id) && (x.tournament?.name ?? '') === (m.tournament?.name ?? '')).slice(0, 3),
-          ),
-        )
+        .then((list) => setRoundMatches(selectRoundMatches(list, id, m.tournament?.name ?? '')))
         .catch(() => setRoundMatches([]));
     } catch (e) {
       setError(errorMessage(e, 'Não conseguimos carregar esta partida.'));

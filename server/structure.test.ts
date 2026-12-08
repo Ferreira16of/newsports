@@ -80,9 +80,9 @@ describe('cada rota renderiza sua nova estrutura', () => {
     'src/components/AppShell.tsx': ['BottomTabBar', 'AppRail', 'AppSidebar', 'AppFooter'],
     'src/views/HomeView.tsx': ['LiveHub', 'CompetitionChips', 'FeedTimeline', 'DayStrip'],
     'src/views/LiveMatchesView.tsx': ['ScoreRow', 'live-toolbar'],
-    'src/views/MatchDetailView.tsx': ['ScoreHeader', 'StickyActionBar', 'MatchTimeline', 'StatsDonut'],
+    'src/views/MatchDetailView.tsx': ['ScoreHeader', 'StickyActionBar', 'MatchTimeline', 'StatsDonut', 'match-round', 'selectRoundMatches'],
     'src/views/NewsListView.tsx': ['FeedTimeline', 'CompetitionChips'],
-    'src/views/ArticleDetailView.tsx': ['StickyActionBar', 'mini-header', 'article-rail-left'],
+    'src/views/ArticleDetailView.tsx': ['StickyActionBar', 'mini-header', 'article-rail-left', 'related-strip-section', 'selectRelated'],
     'src/views/CalendarView.tsx': ['DayStrip', 'DayListRow', 'calendar-more-days'],
     'src/views/QuickNotesView.tsx': ['FeedTimeline', 'new-notes-pill'],
     'src/views/MyTeamsView.tsx': ['SettingsNav', 'ChecklistCard', 'TeamFollowRow'],
@@ -169,6 +169,14 @@ describe('CSS estrutural (§11.2)', () => {
     assert.ok(!c.includes('#6eff3f'), 'CSS contém verde neon #6EFF3F');
     assert.ok(!c.includes('#177a24'), 'CSS contém verde escuro #177a24');
   });
+  it('barras de rolagem estilizadas (identidade escuro-azul)', () => {
+    const c = rules().toLowerCase();
+    assert.ok(c.includes('::-webkit-scrollbar-thumb'), 'CSS não estiliza ::-webkit-scrollbar-thumb');
+    assert.ok(c.includes('::-webkit-scrollbar-track'), 'CSS não estiliza ::-webkit-scrollbar-track');
+    assert.ok(c.includes('scrollbar-color'), 'CSS não define scrollbar-color (Firefox)');
+    assert.ok(c.includes('scrollbar-width: thin'), 'CSS não define scrollbar-width: thin (Firefox)');
+    assert.ok(c.includes('#635bff'), 'thumb da scrollbar não usa o acento #635BFF');
+  });
 });
 
 describe('App.tsx não tem mais masthead/topline/live-strip', () => {
@@ -177,5 +185,52 @@ describe('App.tsx não tem mais masthead/topline/live-strip', () => {
     for (const marker of ['topline', 'masthead-nav', 'live-strip', 'site-footer', 'menu-toggle']) {
       assert.ok(!code.includes(marker), `App.tsx ainda contém ${marker}`);
     }
+  });
+});
+
+describe('fonte única de ao vivo (defeito 4 — home + meus-times)', () => {
+  // O defeito 4 era a sidebar dizer "nenhum jogo ao vivo" enquanto o
+  // hub listava 5: cada view tinha seu próprio fetch com semântica de
+  // erro diferente. O App é o único que busca ao vivo (refreshLive com
+  // applyLiveRefresh, que mantém a última lista boa no erro); as views
+  // recebem a lista como prop. Se alguma view voltar a buscar ao vivo
+  // por conta própria, este teste quebra de propósito.
+  it('só App.tsx chama getLiveMatches (fora a definição em lib/api.ts)', () => {
+    for (const file of [
+      'src/views/HomeView.tsx',
+      'src/views/MyTeamsView.tsx',
+      'src/views/LiveMatchesView.tsx',
+      'src/views/CalendarView.tsx',
+      'src/views/MatchDetailView.tsx',
+      'src/components/AppSidebar.tsx',
+      'src/components/SearchPalette.tsx',
+    ]) {
+      const code = src(file);
+      assert.ok(!code.includes('getLiveMatches'), `${file} ainda busca ao vivo por conta própria`);
+    }
+    assert.ok(src('src/App.tsx').includes('getLiveMatches'), 'App.tsx perdeu o fetch de ao vivo');
+  });
+  it('App.tsx passa a lista ao vivo para HomeView, MyTeamsView e LiveMatchesView', () => {
+    const code = src('src/App.tsx');
+    assert.ok(code.includes('<HomeView live={live}'), 'App não passa live para HomeView');
+    assert.ok(code.includes('<MyTeamsView live={live}'), 'App não passa live para MyTeamsView');
+    assert.ok(code.includes('live={live}'), 'App não passa live para LiveMatchesView');
+  });
+  it('HomeView e MyTeamsView recebem live como prop e não têm estado próprio de ao vivo', () => {
+    for (const view of ['HomeView', 'MyTeamsView']) {
+      const code = src(`src/views/${view}.tsx`);
+      assert.ok(code.includes(`{ live }: { live: Match[] }`), `${view} não recebe live como prop`);
+      assert.ok(!code.includes('setLive('), `${view} ainda tem estado próprio de ao vivo`);
+    }
+  });
+  it('HomeView mantém o fetch de calendário (hoje/amanhã); MyTeamsView mantém o de hoje', () => {
+    assert.ok(src('src/views/HomeView.tsx').includes('getCalendar(todayStr())'), 'HomeView perdeu o calendário de hoje');
+    assert.ok(src('src/views/HomeView.tsx').includes('getCalendar(todayStr(1))'), 'HomeView perdeu o calendário de amanhã');
+    assert.ok(src('src/views/MyTeamsView.tsx').includes('getCalendar(todayStr())'), 'MyTeamsView perdeu o calendário de hoje');
+  });
+  it('MyTeamsView mescla o ao vivo do App com o calendário do dia (sem duplicar por id)', () => {
+    const code = src('src/views/MyTeamsView.tsx');
+    assert.ok(code.includes('[...live, ...calToday]'), 'MyTeamsView não mescla live do App com o calendário');
+    assert.ok(code.includes('byId.set(String(m.id), m)'), 'MyTeamsView perdeu a dedup por id na mescla');
   });
 });

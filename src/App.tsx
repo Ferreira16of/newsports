@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Match } from './types';
 import { getLiveMatches, getNotifications } from './lib/api';
+import { applyLiveRefresh } from './lib/live';
 import { registerServiceWorker } from './lib/push';
-import { isLive } from './lib/format';
 import { navigate, routeFromPath, type Route } from './lib/router';
 import AppShell from './components/AppShell';
 import SearchPalette from './components/SearchPalette';
@@ -19,17 +19,28 @@ import MyTeamsView from './views/MyTeamsView';
 export default function App() {
   const [route, setRoute] = useState<Route>(() => routeFromPath(window.location.pathname));
   const [live, setLive] = useState<Match[]>([]);
+  const [liveLoading, setLiveLoading] = useState(true);
+  const [liveError, setLiveError] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
   const [refreshKey, setRefreshKey] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
+  // ÚNICA fonte de "ao vivo" do app: alimenta AppShell (sidebar, rail,
+  // tab bar), SearchPalette, LiveMatchesView, HomeView e MyTeamsView.
+  // Em caso de erro, MANTÉM a última lista boa (applyLiveRefresh) —
+  // zerar aqui era o que fazia a sidebar dizer "nenhum jogo ao vivo"
+  // enquanto o hub mostrava 5.
   const refreshLive = useCallback(async () => {
     try {
       const data = await getLiveMatches();
-      setLive(Array.isArray(data) ? data.filter(isLive) : []);
+      setLive((prev) => applyLiveRefresh(prev, { ok: true, data }).live);
+      setLiveError('');
     } catch {
-      setLive([]);
+      setLive((prev) => applyLiveRefresh(prev, { ok: false }).live);
+      setLiveError('Não foi possível atualizar os placares ao vivo. Mostrando os últimos dados.');
+    } finally {
+      setLiveLoading(false);
     }
   }, []);
 
@@ -122,15 +133,17 @@ export default function App() {
       sidebarCollapsed={sidebarCollapsed}
       onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
     >
-      {route.page === 'home' && <HomeView />}
+      {route.page === 'home' && <HomeView live={live} />}
       {route.page === 'news' && <NewsListView />}
       {route.page === 'article' && route.value && <ArticleDetailView slug={route.value} />}
       {route.page === 'notes' && <QuickNotesView />}
-      {route.page === 'live' && <LiveMatchesView />}
+      {route.page === 'live' && (
+        <LiveMatchesView live={live} loading={liveLoading} error={liveError} onRefresh={refreshLive} />
+      )}
       {route.page === 'calendar' && <CalendarView />}
       {route.page === 'match' && route.value && <MatchDetailView id={route.value} key={route.value} />}
       {route.page === 'admin' && <AdminView />}
-      {route.page === 'teams' && <MyTeamsView />}
+      {route.page === 'teams' && <MyTeamsView live={live} />}
       <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} live={live} />
     </AppShell>
   );

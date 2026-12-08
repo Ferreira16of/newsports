@@ -55,6 +55,17 @@ export function buildHomeFeed(articles: Article[], notes: QuickNote[], limit = 1
   return groupFeedItems(toFeedItems(articles, notes), limit);
 }
 
+/**
+ * Matérias relacionadas da tira "Continue lendo" (ArticleDetailView):
+ * as outras matérias da mesma categoria (a lista já vem filtrada por
+ * categoria via `getArticles({ category })`), sem a matéria atual,
+ * até `limit`. Com 1 única matéria no banco o resultado é `[]` — e
+ * a tira some, por desenho (a view só renderiza com `length > 0`).
+ */
+export function selectRelated(articles: Article[], currentSlug: string, limit = 6): Article[] {
+  return articles.filter((a) => a.slug !== currentSlug).slice(0, limit);
+}
+
 /** Rótulo de agrupador do live blog de notas: "Agora" / "Há 1 hora" / "Hoje mais cedo" / "Ontem" / data. */
 export function noteRecencyLabel(publishedAt: string, nowMs = Date.now()): string {
   const ms = new Date(publishedAt).getTime();

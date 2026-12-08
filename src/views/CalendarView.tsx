@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Match } from '../types';
 import { getCalendar } from '../lib/api';
+import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
 import { dateLabel, isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
 import { loadFollowedTeams } from '../lib/push';
 import { Empty } from '../components/ui';
@@ -27,6 +28,8 @@ export default function CalendarView() {
   const [days, setDays] = useState<Record<string, Match[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [failedDates, setFailedDates] = useState<string[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [followedCount, setFollowedCount] = useState(0);
 
@@ -47,18 +50,26 @@ export default function CalendarView() {
     let active = true;
     setLoading(true);
     setError('');
+    // Falha de UM dia não apaga os outros nem vira "0 jogos": cada dia
+    // marca ok/falha e o mapa é MESCLADO no anterior (mergeCalendarMap) —
+    // dia que falhou mantém os jogos antigos; dia sem jogos na API é
+    // dado real e substitui. Só quando TODOS os dias falham a página
+    // mostra erro em vez do estado vazio.
     void Promise.all(
       windowDates.map((d) =>
         getCalendar(d)
-          .then((list) => ({ date: d, matches: list }))
-          .catch(() => ({ date: d, matches: [] as Match[] })),
+          .then((list) => ({ date: d, matches: list, ok: true as const }))
+          .catch(() => ({ date: d, matches: [] as Match[], ok: false as const })),
       ),
     )
       .then((results) => {
         if (!active) return;
-        const map: Record<string, Match[]> = {};
-        for (const r of results) map[r.date] = r.matches;
-        setDays(map);
+        const failed = results.filter((r) => !r.ok).map((r) => r.date);
+        setFailedDates(failed);
+        setDays((prev) => (Object.keys(prev).length === 0 ? buildCalendarMap(results) : mergeCalendarMap(prev, results)));
+        if (failed.length === windowDates.length) {
+          setError('Não foi possível carregar o calendário. Verifique sua conexão e tente novamente.');
+        }
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : 'Não foi possível carregar o calendário.');
@@ -69,15 +80,18 @@ export default function CalendarView() {
     return () => {
       active = false;
     };
-  }, [windowDates]);
+  }, [windowDates, reloadKey]);
 
   const stripDays: DayStripDay[] = useMemo(
     () =>
       windowDates.map((date) => {
         const list = days[date] ?? [];
-        return { date, count: list.length, hasLive: list.some(isLive) };
+        // Dia que falhou e não tem dado antigo: contagem desconhecida
+        // ("—"), não "0 jogos" — 0 é só para dia que a API confirmou vazio.
+        const unknown = failedDates.includes(date) && list.length === 0;
+        return { date, count: unknown ? undefined : list.length, hasLive: list.some(isLive) };
       }),
-    [windowDates, days],
+    [windowDates, days, failedDates],
   );
 
   const counts = useMemo(() => {
@@ -172,6 +186,16 @@ export default function CalendarView() {
           </p>
         )}
 
+        {failedDates.length > 0 && failedDates.length < windowDates.length && !loading && (
+          <p className="inline-alert" role="status">
+            Não foi possível carregar {failedDates.length} {failedDates.length === 1 ? 'dia' : 'dias'} desta semana — os
+            jogos carregados estão abaixo.{' '}
+            <button type="button" className="text-link" onClick={() => setReloadKey((k) => k + 1)}>
+              Tentar novamente
+            </button>
+          </p>
+        )}
+
         <button type="button" className="calendar-more-days" onClick={() => selectDay(shiftDate(anchor, -7))}>
           Mostrar dias anteriores ↑
         </button>
@@ -181,6 +205,18 @@ export default function CalendarView() {
             <div className="skeleton" style={{ height: 180 }} />
             <div className="skeleton" style={{ height: 180 }} />
           </div>
+        ) : counts.all === 0 && failedDates.length === windowDates.length ? (
+          <Empty
+            title="Não foi possível carregar o calendário"
+            action={
+              <button className="btn btn-primary" type="button" onClick={() => setReloadKey((k) => k + 1)}>
+                Tentar novamente
+              </button>
+            }
+          >
+            O servidor de placares não respondeu para nenhum dia desta semana. Não é falta de jogos — tente novamente
+            em alguns instantes.
+          </Empty>
         ) : counts.all === 0 ? (
           <Empty
             title="Nenhuma partida nesta semana"

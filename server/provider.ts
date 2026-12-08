@@ -469,14 +469,13 @@ export class SofascoreProvider implements SportsDataProvider {
         return (events as Record<string, unknown>[]).map(fromSofascore);
       }
       // Fallback ESPN (scoreboard geral, só partidas ao vivo).
-      try {
-        const espn = (await requestJson(ESPN_SCOREBOARD, 8_000, ESPN_HEADERS)) as { events?: unknown };
-        const list = Array.isArray(espn?.events) ? (espn.events as Record<string, unknown>[]) : [];
-        return list.map(fromEspn).filter((m) => LIVE_STATUSES.has(m.status));
-      } catch (error) {
-        console.warn('[provider] live fallback indisponível:', (error as Error).message);
-        return [];
-      }
+      // Se o ESPN falhar, PROPAGA o erro em vez de devolver []: lista
+      // vazia seria cacheada (8 s) e servida como "nenhum jogo ao vivo",
+      // e a rota /api/live devolveria 200 vazio. Quem chama trata a
+      // falha mantendo o último dado bom (ver src/lib/live.ts).
+      const espn = (await requestJson(ESPN_SCOREBOARD, 8_000, ESPN_HEADERS)) as { events?: unknown };
+      const list = Array.isArray(espn?.events) ? (espn.events as Record<string, unknown>[]) : [];
+      return list.map(fromEspn).filter((m) => LIVE_STATUSES.has(m.status));
     });
   }
 
@@ -505,13 +504,15 @@ export class SofascoreProvider implements SportsDataProvider {
         } catch (error) {
           console.warn('[provider] ESPN summary indisponível:', (error as Error).message);
         }
-        const live = await this.live();
+        // match() usa o live só como busca de reserva: se o ao vivo
+        // estiver indisponível, devolve null (404) em vez de estourar.
+        const live = await this.live().catch(() => [] as Match[]);
         return live.find((m) => m.id === id) ?? null;
       }
       const data = await fetchSofascore(`/event/${encodeURIComponent(id)}`, 5_000);
       const event = (data as { event?: Record<string, unknown> } | null)?.event;
       if (event) return fromSofascore(event);
-      const live = await this.live();
+      const live = await this.live().catch(() => [] as Match[]);
       return live.find((m) => m.id === id) ?? null;
     });
   }
@@ -533,13 +534,13 @@ export class SofascoreProvider implements SportsDataProvider {
     }
     return cached(`calendar:${date}`, TTL.calendar, async () => {
       const url = `${ESPN_SCOREBOARD}?dates=${date.replaceAll('-', '')}`;
-      try {
-        const data = (await requestJson(url, 8_000, ESPN_HEADERS)) as { events?: unknown };
-        return (Array.isArray(data?.events) ? (data.events as Record<string, unknown>[]) : []).map(fromEspn);
-      } catch (error) {
-        console.warn('[provider] calendar indisponível:', (error as Error).message);
-        return [];
-      }
+      // Se o ESPN falhar, PROPAGA o erro em vez de devolver []: lista
+      // vazia seria cacheada (60 s) e a rota devolveria 200 vazio — a
+      // página mostraria "0 jogos" em todos os dias sem nenhum erro
+      // visível. Lista vazia só é devolvida (e cacheada) quando o ESPN
+      // responde 200 com zero eventos, que é dado real.
+      const data = (await requestJson(url, 8_000, ESPN_HEADERS)) as { events?: unknown };
+      return (Array.isArray(data?.events) ? (data.events as Record<string, unknown>[]) : []).map(fromEspn);
     });
   }
 

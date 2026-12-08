@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, BellOff, Plus, Search } from 'lucide-react';
 import type { Match, UserNotificationPreferences } from '../types';
-import { followPushTeam, getCalendar, getLiveMatches } from '../lib/api';
+import { followPushTeam, getCalendar } from '../lib/api';
 import { todayStr } from '../lib/format';
 import { PUSH_PREFS_KEY } from '../lib/push';
 import {
@@ -65,8 +65,13 @@ const PREF_ITEMS: Array<{
  * (desktop) / abas (mobile), checklist de primeiros passos, "Hoje" no
  * topo com linhas densas, lista de times com switch, linhas de ajuste
  * e timeline de notificações.
+ *
+ * O ao vivo vem do App (única fonte de verdade, a mesma da sidebar e
+ * do /ao-vivo) via prop — a view NÃO busca ao vivo por conta própria:
+ * numa falha transitória o fetch próprio zerava a seção "Hoje"
+ * enquanto a sidebar mantinha os jogos (mesmo bug do defeito 4).
  */
-export default function MyTeamsView() {
+export default function MyTeamsView({ live }: { live: Match[] }) {
   const [section, setSection] = useState<SettingsSection>(() =>
     window.location.hash === '#notificacoes' ? 'activity' : 'teams',
   );
@@ -85,8 +90,17 @@ export default function MyTeamsView() {
   const [search, setSearch] = useState('');
   const [customTeam, setCustomTeam] = useState('');
   const [addingTeam, setAddingTeam] = useState(false);
-  const [dayMatches, setDayMatches] = useState<Match[]>([]);
+  const [calToday, setCalToday] = useState<Match[]>([]);
   const [loadingDay, setLoadingDay] = useState(true);
+
+  // "Hoje" = calendário de hoje + ao vivo do App (prop), sem duplicar
+  // por id. Como a prop muda a cada refresh do App, a mescla é um
+  // useMemo: a seção acompanha o mesmo ao vivo da sidebar sem fetch.
+  const dayMatches = useMemo(() => {
+    const byId = new Map<string, Match>();
+    for (const m of [...live, ...calToday]) byId.set(String(m.id), m);
+    return Array.from(byId.values());
+  }, [live, calToday]);
 
   // Sino da top bar → aba Atividade (hash #notificacoes).
   useEffect(() => {
@@ -101,14 +115,9 @@ export default function MyTeamsView() {
     let active = true;
     (async () => {
       try {
-        const [live, cal] = await Promise.all([
-          getLiveMatches().catch(() => [] as Match[]),
-          getCalendar(todayStr()).catch(() => [] as Match[]),
-        ]);
+        const cal = await getCalendar(todayStr()).catch(() => [] as Match[]);
         if (!active) return;
-        const byId = new Map<string, Match>();
-        for (const m of [...live, ...cal]) byId.set(String(m.id), m);
-        setDayMatches(Array.from(byId.values()));
+        setCalToday(cal);
       } catch {
         /* times populares continuam disponíveis */
       } finally {

@@ -1,11 +1,13 @@
 // New Sports — testes do provider (mapeamento puro, sem rede).
-import { describe, it } from 'node:test';
+import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  clearProviderCache,
   fromEspn,
   fromSofascore,
   parseSofascoreLineups,
   parseSofascoreStatistics,
+  sportsProvider,
 } from './provider.js';
 
 describe('fromEspn — id prefixado e mapeamento', () => {
@@ -143,5 +145,91 @@ describe('parseSofascoreLineups', () => {
     assert.equal(parsed.home.starting[1].position, 'A');
     assert.equal(parsed.home.bench.length, 1);
     assert.equal(parseSofascoreLineups({ home: {} }), null);
+  });
+});
+
+describe('calendar/live — falha do upstream não vira "0 jogos" cacheado', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    clearProviderCache();
+  });
+
+  // Evento ESPN mínimo no formato do scoreboard.
+  const espnEvent = {
+    id: '401915290',
+    date: '2026-12-08T17:45:00Z',
+    status: { type: { state: 'pre', completed: false, shortDetail: '12/8 - 2:45 PM' } },
+    competitions: [
+      {
+        league: { id: '775', name: 'Futebol' },
+        competitors: [
+          { homeAway: 'home', score: null, team: { id: '510', displayName: 'Viking FK', abbreviation: 'VFK' } },
+          { homeAway: 'away', score: null, team: { id: '142', displayName: 'Feyenoord Rotterdam', abbreviation: 'FEY' } },
+        ],
+      },
+    ],
+  };
+
+  function mockFetchJson(body: unknown): void {
+    // O mock responde por URL: bases Sofascore falham (como na vida
+    // real, 403/vazio), só o scoreboard ESPN devolve eventos. Sem isso
+    // o live() pegaria o corpo ESPN no caminho Sofascore.
+    globalThis.fetch = (async (url: string) => {
+      if (String(url).includes('sofascore')) throw new Error('Sofascore indisponível');
+      return { ok: true, text: async () => JSON.stringify(body) };
+    }) as unknown as typeof fetch;
+  }
+
+  it('calendar() rejeita quando o ESPN falha (a rota vira 502, não 200 vazio)', async () => {
+    clearProviderCache();
+    globalThis.fetch = (async () => {
+      throw new Error('rede fora');
+    }) as unknown as typeof fetch;
+    await assert.rejects(sportsProvider.calendar('2026-12-08'), /rede fora/);
+  });
+
+  it('calendar() não cacheia o vazio: após a falha, com rede OK, devolve os jogos', async () => {
+    clearProviderCache();
+    globalThis.fetch = (async () => {
+      throw new Error('rede fora');
+    }) as unknown as typeof fetch;
+    await assert.rejects(sportsProvider.calendar('2026-12-08'));
+    mockFetchJson({ events: [espnEvent] });
+    const list = await sportsProvider.calendar('2026-12-08');
+    assert.equal(list.length, 1);
+    assert.equal(list[0].homeTeam.name, 'Viking FK');
+    assert.equal(list[0].status, 'notstarted');
+  });
+
+  it('live() rejeita quando Sofascore e ESPN falham (não devolve [] como "sem jogos")', async () => {
+    clearProviderCache();
+    globalThis.fetch = (async () => {
+      throw new Error('rede fora');
+    }) as unknown as typeof fetch;
+    await assert.rejects(sportsProvider.live(), /rede fora/);
+  });
+
+  it('live() com ESPN OK (Sofascore fora) devolve só os jogos ao vivo', async () => {
+    clearProviderCache();
+    const liveEvent = {
+      ...espnEvent,
+      status: { type: { state: 'in', completed: false, shortDetail: "18'", displayClock: "18'" } },
+      competitions: [
+        {
+          ...espnEvent.competitions[0],
+          competitors: [
+            { homeAway: 'home', score: '1', team: { id: '1', displayName: 'Barcelona', abbreviation: 'BAR' } },
+            { homeAway: 'away', score: '0', team: { id: '2', displayName: 'Espanyol', abbreviation: 'ESP' } },
+          ],
+        },
+      ],
+    };
+    mockFetchJson({ events: [espnEvent, liveEvent] });
+    const list = await sportsProvider.live();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].homeTeam.name, 'Barcelona');
+    assert.equal(list[0].status, 'inprogress');
   });
 });
