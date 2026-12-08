@@ -3,7 +3,7 @@ import { CalendarDays, Radio, RefreshCw, Search, Trophy } from 'lucide-react';
 import type { Match } from '../types';
 import { getLiveMatches } from '../lib/api';
 import { isLive, updatedAgoLabel } from '../lib/format';
-import { Empty, LiveMatchRow, SkeletonRow } from '../components/ui';
+import { Empty, LiveMatchRow, SkeletonRow, competitionColor } from '../components/ui';
 
 export default function LiveMatchesView() {
   const [live, setLive] = useState<Match[]>([]);
@@ -183,7 +183,12 @@ export default function LiveMatchesView() {
           </Empty>
         ) : (
           grouped.map(([name, matches]) => (
-            <section className="live-group" key={name} aria-label={name}>
+            <section
+              className="live-group"
+              key={name}
+              aria-label={name}
+              style={{ '--group-color': competitionColor(name) } as React.CSSProperties}
+            >
               <h3>
                 <Trophy size={15} /> {name}
                 <small>

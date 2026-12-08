@@ -3,7 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
 import type { Match } from '../types';
 import { getCalendar } from '../lib/api';
 import { dateLabel, isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
-import { Empty, MatchCard } from '../components/ui';
+import { Empty, MatchCard, competitionColor } from '../components/ui';
 
 type StatusFilter = 'ALL' | 'LIVE' | 'FINISHED' | 'SCHEDULED';
 
@@ -136,7 +136,11 @@ export default function CalendarView() {
         </Empty>
       ) : (
         grouped.map(([tournamentName, leagueMatches]) => (
-          <section className="tournament-group" key={tournamentName}>
+          <section
+            className="tournament-group"
+            key={tournamentName}
+            style={{ '--group-color': competitionColor(tournamentName) } as React.CSSProperties}
+          >
             <h3>
               <Trophy size={15} /> {tournamentName}
             </h3>

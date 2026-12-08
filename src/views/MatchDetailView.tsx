@@ -4,6 +4,7 @@ import {
   BarChart2,
   Bell,
   BellRing,
+  CalendarDays,
   ChevronLeft,
   MapPin,
   RefreshCw,
@@ -15,9 +16,44 @@ import { followPushMatch, getMatch, getMatchIncidents, getMatchLineups, getMatch
 import { formatDateTime, isFinished, isLive, isScheduled, score, statusLabel } from '../lib/format';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
-import { Empty, TeamLogo } from '../components/ui';
+import EmptyState from '../components/EmptyState';
+import { useDarkPage } from '../components/useDarkPage';
 
 type Tab = 'incidents' | 'stats' | 'lineups';
+
+/** Escudo do time: logo real da fonte ou iniciais sobre azul — nunca imagem inventada. */
+function TeamBadge({ name, logo, size = 76 }: { name: string; logo?: string; size?: number }) {
+  const initials = name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
+  if (logo) {
+    return (
+      <img
+        src={logo}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        style={{ width: size, height: size, objectFit: 'contain' }}
+        onError={(e) => {
+          e.currentTarget.style.display = 'none';
+        }}
+      />
+    );
+  }
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-full bg-[#635BFF] font-sans font-black text-white"
+      style={{ width: size, height: size, fontSize: Math.max(9, size / 3) }}
+      aria-hidden="true"
+    >
+      {initials}
+    </span>
+  );
+}
 
 function incidentIcon(type: Incident['type']): string {
   switch (type) {
@@ -54,37 +90,44 @@ const STAT_ROWS: Array<{ label: string; get: (s: MatchStats) => [number, number]
 
 function LineupCard({ title, side }: { title: string; side: MatchLineups['home'] }) {
   return (
-    <div className="lineup-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--color-line)' }}>
+    <div className="rounded-lg border border-white/10 bg-[#0C2E4E] p-5 transition-colors hover:border-[#7A73FF]/50">
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
         <div>
-          <h3>{title}</h3>
-          {side.coach && <small style={{ color: 'var(--color-secondary)', fontSize: 11 }}>Técnico: {side.coach}</small>}
+          <h3 className="font-sans text-base font-extrabold uppercase text-[#F7F8F8]">{title}</h3>
+          {side.coach && <small className="text-[11px] text-[#8A8F98]">Técnico: {side.coach}</small>}
         </div>
-        {side.formation && <span className="formation">{side.formation}</span>}
+        {side.formation && (
+          <span className="inline-block bg-[#0A1E33] px-2 py-1 font-mono text-[11px] font-extrabold text-[#9ECBFF]">
+            {side.formation}
+          </span>
+        )}
       </div>
-      <div style={{ marginTop: 14 }}>
-        <small style={{ color: 'var(--color-secondary)', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em' }}>TITULARES</small>
+      <div className="mt-4">
+        <small className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8A8F98]">Titulares</small>
         {side.starting.map((p) => (
-          <div className="lineup-player" key={String(p.id)}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-              <span className="num">{p.number || '–'}</span>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div
+            key={String(p.id)}
+            className="flex items-center justify-between gap-2 border-b border-white/10 py-2 text-[13px] text-[#F7F8F8] last:border-b-0"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="w-[22px] shrink-0 font-mono font-bold text-[#8A8F98]">{p.number || '–'}</span>
+              <span className="overflow-hidden text-ellipsis whitespace-nowrap">
                 {p.name} {p.captain ? '(C)' : ''}
               </span>
             </span>
-            <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
-              <span className="pos">{p.position}</span>
-              {p.rating ? <span className="rating">{p.rating.toFixed(1)}</span> : null}
+            <span className="flex shrink-0 items-center gap-1.5">
+              <span className="bg-[#0A1E33] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#8A8F98]">{p.position}</span>
+              {p.rating ? <span className="font-mono text-[11px] font-extrabold text-[#9ECBFF]">{p.rating.toFixed(1)}</span> : null}
             </span>
           </div>
         ))}
       </div>
       {side.bench.length > 0 && (
-        <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--color-line)' }}>
-          <small style={{ color: 'var(--color-secondary)', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em' }}>BANCO DE RESERVAS</small>
-          <div className="bench-chips" style={{ marginTop: 8 }}>
+        <div className="mt-4 border-t border-white/10 pt-3">
+          <small className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#8A8F98]">Banco de reservas</small>
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {side.bench.map((b) => (
-              <span key={String(b.id)}>
+              <span key={String(b.id)} className="border border-white/10 bg-[#0A1E33] px-2 py-1 text-[11px] text-[#D0D6E0]">
                 {b.number ? `${b.number}. ` : ''}
                 {b.name}
               </span>
@@ -97,6 +140,7 @@ function LineupCard({ title, side }: { title: string; side: MatchLineups['home']
 }
 
 export default function MatchDetailView({ id }: { id: string }) {
+  useDarkPage();
   const [match, setMatch] = useState<Match | null>(null);
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [stats, setStats] = useState<MatchStats | null>(null);
@@ -107,6 +151,7 @@ export default function MatchDetailView({ id }: { id: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [followed, setFollowed] = useState(() => loadFollowedMatches().includes(id));
   const [followMsg, setFollowMsg] = useState('');
+  const [lastUpdated, setLastUpdated] = useState('');
 
   const fetchData = async () => {
     try {
@@ -123,6 +168,9 @@ export default function MatchDetailView({ id }: { id: string }) {
       ]);
       setStats(st);
       setLineups(ln);
+      setLastUpdated(
+        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      );
     } catch (e) {
       setError(errorMessage(e, 'Não conseguimos carregar esta partida.'));
     } finally {
@@ -163,26 +211,30 @@ export default function MatchDetailView({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div style={{ maxWidth: 900, margin: '0 auto' }}>
-        <div className="skeleton" style={{ height: 300, marginBottom: 18 }} />
-        <div className="skeleton" style={{ height: 220 }} />
+      <div className="mx-auto max-w-[960px]">
+        <div className="mb-4 h-[300px] animate-pulse rounded-lg bg-[#0D1738]" aria-hidden="true" />
+        <div className="h-[220px] animate-pulse rounded-lg bg-[#0D1738]" aria-hidden="true" />
+        <p className="mt-4 text-center text-[12px] text-[#8A8F98]">Carregando os dados da partida…</p>
       </div>
     );
   }
 
   if (!match) {
     return (
-      <div style={{ maxWidth: 560, margin: '40px auto' }}>
-        <Empty
+      <div className="mx-auto my-10 max-w-[560px]">
+        <EmptyState
           title="Não conseguimos carregar esta partida"
           action={
-            <a className="btn btn-primary" href="/ao-vivo">
+            <a
+              className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+              href="/ao-vivo"
+            >
               Voltar para Ao vivo
             </a>
           }
         >
           {error || 'Partida não encontrada.'}
-        </Empty>
+        </EmptyState>
       </div>
     );
   }
@@ -191,13 +243,16 @@ export default function MatchDetailView({ id }: { id: string }) {
   const sortedIncidents = [...incidents].sort((a, b) => b.time - a.time || (b.addedTime ?? 0) - (a.addedTime ?? 0));
 
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-        <a className="text-link" href="/ao-vivo">
+    <div className="mx-auto max-w-[960px] text-[#F7F8F8]">
+      <div className="flex items-center justify-between gap-3">
+        <a
+          className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.04em] text-[#7A73FF] transition-colors hover:text-[#9ECBFF]"
+          href="/ao-vivo"
+        >
           <ChevronLeft size={15} /> Voltar para Ao vivo
         </a>
         <button
-          className="btn btn-ghost"
+          className="inline-flex items-center gap-2 border border-white/20 bg-transparent px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
           onClick={() => {
             setRefreshing(true);
             void fetchData();
@@ -209,41 +264,52 @@ export default function MatchDetailView({ id }: { id: string }) {
         </button>
       </div>
 
-      <section className="match-hero">
-        <span className="eyebrow" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+      {/* Match center — widget de placar no azul profundo (Sentry/PostHog) */}
+      <section className="mt-5 rounded-xl border border-white/10 bg-[#0D1738] px-6 py-9 text-center shadow-[0_18px_40px_rgba(0,0,0,0.35)] [border-top:4px_solid_#635BFF]">
+        <span className="inline-flex items-center justify-center gap-2 text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9ECBFF]">
           <Trophy size={13} /> {match.tournament?.name || 'Futebol'}
           {match.round ? ` · ${match.round}` : ''}
         </span>
-        <div style={{ marginTop: 14 }}>
-          <span className={`match-minute ${live ? '' : 'not-live'}`}>
-            {live && <i aria-hidden="true" />}
+        <div className="mt-4">
+          <span
+            className={`inline-flex items-center gap-2 border px-3.5 py-1.5 font-mono text-[15px] font-extrabold tracking-[0.06em] ${
+              live
+                ? 'border-[#ff453a]/40 bg-[#ff453a]/15 text-[#ff453a]'
+                : 'border-white/15 bg-[#0C2E4E] text-[#D0D6E0]'
+            }`}
+          >
+            {live && (
+              <i className="h-2 w-2 animate-pulse rounded-full bg-[#ff453a] shadow-[0_0_10px_#ff453a]" aria-hidden="true" />
+            )}
             {statusLabel(match)}
           </span>
         </div>
 
-        <div className="match-hero-score">
-          <div>
-            <span className="crest">
-              <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} size={76} />
-            </span>
-            <h2>{match.homeTeam?.name}</h2>
-            <small style={{ color: 'var(--color-muted)', fontSize: 11 }}>Mandante</small>
+        <div className="mx-auto mt-7 grid max-w-[850px] grid-cols-[1fr_auto_1fr] items-center gap-5">
+          <div className="flex min-w-0 flex-col items-center gap-3">
+            <TeamBadge name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} size={76} />
+            <h2 className="m-0 font-sans text-[22px] font-extrabold uppercase leading-tight text-white">
+              {match.homeTeam?.name}
+            </h2>
+            <small className="text-[11px] text-[#8A8F98]">Mandante</small>
           </div>
           {isScheduled(match) ? (
-            <strong style={{ fontSize: 'clamp(28px, 6vw, 48px)' }}>VS</strong>
+            <strong className="font-mono text-[clamp(28px,6vw,48px)] font-black text-[#D0D6E0]">VS</strong>
           ) : (
-            <strong>{score(match)}</strong>
+            <strong className="whitespace-nowrap font-mono text-[clamp(56px,10vw,96px)] font-black leading-none text-white">
+              {score(match)}
+            </strong>
           )}
-          <div>
-            <span className="crest">
-              <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} size={76} />
-            </span>
-            <h2>{match.awayTeam?.name}</h2>
-            <small style={{ color: 'var(--color-muted)', fontSize: 11 }}>Visitante</small>
+          <div className="flex min-w-0 flex-col items-center gap-3">
+            <TeamBadge name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} size={76} />
+            <h2 className="m-0 font-sans text-[22px] font-extrabold uppercase leading-tight text-white">
+              {match.awayTeam?.name}
+            </h2>
+            <small className="text-[11px] text-[#8A8F98]">Visitante</small>
           </div>
         </div>
 
-        <p className="hero-meta">
+        <p className="mt-6 flex flex-wrap items-center justify-center gap-2 text-[12px] text-[#8A8F98]">
           {formatDateTime(match.startTimestamp)}
           {match.venue ? (
             <>
@@ -253,41 +319,87 @@ export default function MatchDetailView({ id }: { id: string }) {
           ) : null}
         </p>
 
-        <div style={{ marginTop: 20 }}>
-          <button className={`btn ${followed ? 'btn-primary' : 'btn-ghost'}`} onClick={toggleFollow} type="button">
+        <div className="mt-5">
+          <button
+            className={`inline-flex items-center gap-2 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] transition-all hover:-translate-y-px ${
+              followed
+                ? 'bg-[#635BFF] text-white hover:bg-[#7A73FF]'
+                : 'border border-white/20 text-[#F7F8F8] hover:border-[#7A73FF] hover:text-[#7A73FF]'
+            }`}
+            onClick={toggleFollow}
+            type="button"
+          >
             {followed ? <BellRing size={15} /> : <Bell size={15} />}
             {followed ? 'Acompanhando' : 'Acompanhar partida'}
           </button>
           {followMsg && (
-            <p style={{ fontSize: 12, color: 'var(--color-muted)', marginTop: 10 }} role="status">
+            <p className="mt-2.5 text-[12px] text-[#8A8F98]" role="status">
               {followMsg}
             </p>
           )}
         </div>
-        {isFinished(match) && <p style={{ color: 'var(--color-muted)', fontSize: 12, marginTop: 12 }}>Partida encerrada.</p>}
+        {isFinished(match) && <p className="mt-3 text-[12px] text-[#8A8F98]">Partida encerrada.</p>}
+        {lastUpdated && (
+          <p className="mt-4 text-[11px] text-[#8A8F98]">
+            Atualizado às {lastUpdated} · atualiza sozinho a cada 15 s
+          </p>
+        )}
       </section>
 
-      <div className="tabs" style={{ marginTop: 28 }} role="tablist" aria-label="Detalhes da partida">
-        <button className={`tab ${tab === 'incidents' ? 'active' : ''}`} onClick={() => setTab('incidents')} role="tab" aria-selected={tab === 'incidents'} type="button">
-          <Activity size={14} /> Eventos ({incidents.length})
-        </button>
-        <button className={`tab ${tab === 'stats' ? 'active' : ''}`} onClick={() => setTab('stats')} role="tab" aria-selected={tab === 'stats'} type="button">
-          <BarChart2 size={14} /> Estatísticas
-        </button>
-        <button className={`tab ${tab === 'lineups' ? 'active' : ''}`} onClick={() => setTab('lineups')} role="tab" aria-selected={tab === 'lineups'} type="button">
-          <Users size={14} /> Escalações
-        </button>
+      {/* Grade de widgets com os dados da partida (Sentry) — só dados reais */}
+      <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Informações da partida">
+        {[
+          { label: 'Competição', value: match.tournament?.name || 'Futebol', icon: <Trophy size={13} /> },
+          { label: 'Rodada', value: match.round || '—', icon: <CalendarDays size={13} /> },
+          { label: 'Data e hora', value: formatDateTime(match.startTimestamp), icon: <CalendarDays size={13} /> },
+          { label: 'Local', value: match.venue || 'Não informado', icon: <MapPin size={13} /> },
+        ].map((w) => (
+          <div
+            key={w.label}
+            className="rounded-lg border border-white/10 bg-[#0C2E4E] p-4 transition-colors hover:border-[#7A73FF]/50"
+          >
+            <span className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.1em] text-[#9ECBFF]">
+              {w.icon} {w.label}
+            </span>
+            <p className="mt-2 text-[13px] font-bold leading-snug text-[#F7F8F8]">{w.value}</p>
+          </div>
+        ))}
+      </section>
+
+      <div className="mt-7 flex gap-6 overflow-x-auto border-b border-white/10" role="tablist" aria-label="Detalhes da partida">
+        {(
+          [
+            { key: 'incidents', label: `Eventos (${incidents.length})`, icon: <Activity size={14} /> },
+            { key: 'stats', label: 'Estatísticas', icon: <BarChart2 size={14} /> },
+            { key: 'lineups', label: 'Escalações', icon: <Users size={14} /> },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 bg-transparent px-0.5 py-3 text-[13px] font-extrabold uppercase tracking-[0.05em] transition-colors ${
+              tab === t.key
+                ? 'border-[#635BFF] text-[#F7F8F8]'
+                : 'border-transparent text-[#8A8F98] hover:text-[#D0D6E0]'
+            }`}
+            onClick={() => setTab(t.key)}
+            role="tab"
+            aria-selected={tab === t.key}
+            type="button"
+          >
+            {t.icon} {t.label}
+          </button>
+        ))}
       </div>
 
-      <section className="content-section" style={{ paddingTop: 24 }}>
+      <section className="pt-6">
         {tab === 'incidents' && (
-          <div className="incident-list">
+          <div className="relative max-w-[760px]">
             {sortedIncidents.length === 0 ? (
-              <Empty
+              <EmptyState
                 title="Nenhum lance registrado ainda"
                 action={
                   <button
-                    className="btn btn-ghost"
+                    className="inline-flex items-center gap-2 border border-white/20 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
                     type="button"
                     onClick={() => {
                       setRefreshing(true);
@@ -299,47 +411,59 @@ export default function MatchDetailView({ id }: { id: string }) {
                 }
               >
                 Os eventos desta partida aparecerão aqui quando estiverem disponíveis na fonte.
-              </Empty>
+              </EmptyState>
             ) : (
-              sortedIncidents.map((inc) => {
-                const localized = getLocalizedIncident(inc, match.homeTeam?.name ?? '', match.awayTeam?.name ?? '');
-                const isGoal = inc.type === 'goal';
-                return (
-                  <article className={`incident ${isGoal ? 'goal' : ''}`} key={String(inc.id)}>
-                    <b>
-                      {inc.time}'
-                      {inc.addedTime ? `+${inc.addedTime}` : ''}
-                    </b>
-                    <span className="incident-icon" aria-hidden="true">
-                      {incidentIcon(inc.type)}
-                    </span>
-                    <div>
-                      <p>
-                        <strong>{localized.actionTitle}</strong>
-                      </p>
-                      {inc.assist1?.name && <small>Assistência: {inc.assist1.name}</small>}
-                      {inc.type === 'substitution' && inc.playerOut?.name && <small>Sai: {inc.playerOut.name}</small>}
-                      {localized.translatedText && <small>{localized.translatedText}</small>}
-                      <small>{localized.teamName || (inc.isHome ? match.homeTeam?.name : match.awayTeam?.name)}</small>
-                    </div>
-                    {isGoal && inc.homeScore !== undefined && (
-                      <span className="incident-score">
-                        {inc.homeScore} x {inc.awayScore}
+              <>
+                <span className="absolute bottom-2 left-[25px] top-2 w-px bg-white/10" aria-hidden="true" />
+                {sortedIncidents.map((inc) => {
+                  const localized = getLocalizedIncident(inc, match.homeTeam?.name ?? '', match.awayTeam?.name ?? '');
+                  const isGoal = inc.type === 'goal';
+                  return (
+                    <article
+                      key={String(inc.id)}
+                      className={`relative grid grid-cols-[52px_30px_1fr_auto] items-start gap-2.5 border-b border-white/10 py-3.5 last:border-b-0 ${
+                        isGoal ? 'rounded-lg border border-[#635BFF]/30 bg-[#635BFF]/10 px-3' : ''
+                      }`}
+                    >
+                      <b className="font-mono text-[13px] font-extrabold text-[#9ECBFF]">
+                        {inc.time}'
+                        {inc.addedTime ? `+${inc.addedTime}` : ''}
+                      </b>
+                      <span className="relative z-10 rounded-full bg-[#0A1E33] py-0.5 text-center text-base leading-none" aria-hidden="true">
+                        {incidentIcon(inc.type)}
                       </span>
-                    )}
-                  </article>
-                );
-              })
+                      <div>
+                        <p className="m-0 text-[14px] text-[#F7F8F8]">
+                          <strong>{localized.actionTitle}</strong>
+                        </p>
+                        {inc.assist1?.name && <small className="mt-0.5 block text-[11px] text-[#D0D6E0]">Assistência: {inc.assist1.name}</small>}
+                        {inc.type === 'substitution' && inc.playerOut?.name && (
+                          <small className="mt-0.5 block text-[11px] text-[#D0D6E0]">Sai: {inc.playerOut.name}</small>
+                        )}
+                        {localized.translatedText && <small className="mt-0.5 block text-[11px] text-[#D0D6E0]">{localized.translatedText}</small>}
+                        <small className="mt-0.5 block text-[11px] text-[#8A8F98]">
+                          {localized.teamName || (inc.isHome ? match.homeTeam?.name : match.awayTeam?.name)}
+                        </small>
+                      </div>
+                      {isGoal && inc.homeScore !== undefined && (
+                        <span className="border border-white/15 border-l-2 border-l-[#635BFF] bg-[#0C2E4E] px-2 py-1 font-mono text-[15px] font-extrabold text-[#F7F8F8]">
+                          {inc.homeScore} x {inc.awayScore}
+                        </span>
+                      )}
+                    </article>
+                  );
+                })}
+              </>
             )}
           </div>
         )}
 
         {tab === 'stats' &&
           (stats ? (
-            <div style={{ maxWidth: 720 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', marginBottom: 20 }}>
+            <div className="max-w-[720px]">
+              <div className="mb-5 flex justify-between text-[12px] font-extrabold uppercase">
                 <span>{match.homeTeam?.shortName || match.homeTeam?.name}</span>
-                <span style={{ color: 'var(--color-secondary)' }}>Estatísticas</span>
+                <span className="text-[#8A8F98]">Estatísticas</span>
                 <span>{match.awayTeam?.shortName || match.awayTeam?.name}</span>
               </div>
               {STAT_ROWS.map((row) => {
@@ -347,26 +471,29 @@ export default function MatchDetailView({ id }: { id: string }) {
                 const total = h + a || 1;
                 const fmt = row.format ?? ((v: number) => String(v));
                 return (
-                  <div className="stat-row" key={row.label}>
-                    <div className="stat-label">
-                      <span>{fmt(h)}</span>
-                      <span>{row.label}</span>
-                      <span>{fmt(a)}</span>
+                  <div className="mb-[18px]" key={row.label}>
+                    <div className="mb-1.5 flex justify-between text-[12px] font-bold text-[#F7F8F8]">
+                      <span className="font-mono">{fmt(h)}</span>
+                      <span className="text-[#8A8F98]">{row.label}</span>
+                      <span className="font-mono">{fmt(a)}</span>
                     </div>
-                    <div className="stat-bar">
-                      <div style={{ width: `${(h / total) * 100}%` }} />
-                      <div style={{ width: `${(a / total) * 100}%` }} />
+                    <div className="flex h-2 overflow-hidden bg-white/10" role="img" aria-label={`${row.label}: ${fmt(h)} a ${fmt(a)}`}>
+                      <div className="bg-[#7A73FF] transition-[width] duration-500" style={{ width: `${(h / total) * 100}%` }} />
+                      <div className="bg-[#3D6EA5] transition-[width] duration-500" style={{ width: `${(a / total) * 100}%` }} />
                     </div>
                   </div>
                 );
               })}
+              <p className="mt-2 text-[11px] text-[#8A8F98]">
+                Números fornecidos pela fonte oficial da partida — nada aqui é estimado.
+              </p>
             </div>
           ) : (
-            <Empty
+            <EmptyState
               title="Estatísticas indisponíveis"
               action={
                 <button
-                  className="btn btn-ghost"
+                  className="inline-flex items-center gap-2 border border-white/20 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
                   type="button"
                   onClick={() => {
                     setRefreshing(true);
@@ -378,21 +505,21 @@ export default function MatchDetailView({ id }: { id: string }) {
               }
             >
               A fonte não forneceu estatísticas para esta partida. Não exibimos números que não existem.
-            </Empty>
+            </EmptyState>
           ))}
 
         {tab === 'lineups' &&
           (lineups ? (
-            <div className="lineup-grid">
+            <div className="grid gap-4 md:grid-cols-2">
               <LineupCard title={match.homeTeam?.name ?? 'Mandante'} side={lineups.home} />
               <LineupCard title={match.awayTeam?.name ?? 'Visitante'} side={lineups.away} />
             </div>
           ) : (
-            <Empty
+            <EmptyState
               title="Escalações indisponíveis"
               action={
                 <button
-                  className="btn btn-ghost"
+                  className="inline-flex items-center gap-2 border border-white/20 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
                   type="button"
                   onClick={() => {
                     setRefreshing(true);
@@ -404,7 +531,7 @@ export default function MatchDetailView({ id }: { id: string }) {
               }
             >
               A fonte não forneceu as escalações desta partida. Elas aparecem aqui quando forem divulgadas.
-            </Empty>
+            </EmptyState>
           ))}
       </section>
     </div>

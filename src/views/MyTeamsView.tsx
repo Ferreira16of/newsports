@@ -17,6 +17,7 @@ import {
   syncPushPrefs,
 } from '../lib/push';
 import { Empty, MatchCard, SkeletonCard, TeamLogo } from '../components/ui';
+import NotificationsPanel from '../components/NotificationsPanel';
 
 const POPULAR_CLUBS: Array<{ name: string; state: string; logo: string }> = [
   { name: 'Palmeiras', state: 'SP', logo: 'https://api.sofascore.app/api/v1/team/1963/image' },
@@ -216,6 +217,10 @@ export default function MyTeamsView() {
         )}
       </div>
 
+      <div style={{ marginBottom: 24 }}>
+        <NotificationsPanel />
+      </div>
+
       <div className="admin-panel" style={{ marginBottom: 24 }}>
         <h2 style={{ fontSize: 18 }}>O que você quer receber</h2>
         <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
@@ -272,7 +277,7 @@ export default function MyTeamsView() {
               onChange={(e) => setCustomTeam(e.target.value)}
               placeholder="Adicionar outro time..."
               aria-label="Adicionar outro time"
-              style={{ padding: '10px 12px', background: 'var(--color-canvas)', border: '1px solid var(--color-hairline-strong)', color: 'var(--color-ink-text)' }}
+              style={{ padding: '10px 12px', background: 'var(--color-bg-deep)', border: '1px solid var(--color-border-strong)', color: 'var(--color-text)' }}
             />
             <button className="btn btn-primary" type="submit">
               <Plus size={14} /> Adicionar
@@ -309,7 +314,7 @@ export default function MyTeamsView() {
                 <TeamLogo name={club.name} logo={club.logo} />
                 <b>{club.name}</b>
                 {club.state && <small>{club.state}</small>}
-                {active && <Check size={14} style={{ color: 'var(--color-neon)', flexShrink: 0 }} />}
+                {active && <Check size={14} style={{ color: 'var(--color-accent-light)', flexShrink: 0 }} />}
               </button>
             );
           })}

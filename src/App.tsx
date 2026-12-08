@@ -246,13 +246,19 @@ export default function App() {
         <div className="wrap footer-inner">
           <Brand compact />
           <p>O esporte acontece em cada lance. A notícia também.</p>
-          <nav>
+          <nav aria-label="Navegação do rodapé">
             <a href="/noticias">Notícias</a>
             <a href="/notas">Notas</a>
             <a href="/ao-vivo">Ao vivo</a>
             <a href="/calendario">Calendário</a>
             <a href="/meus-times">Meus times</a>
           </nav>
+          <div className="footer-edition">
+            <span>
+              <b>New Sports</b> · Edição digital — {formatDateLong(todayStr())}
+            </span>
+            <span>Jornalismo esportivo independente</span>
+          </div>
           <small>© {new Date().getFullYear()} New Sports · Jornalismo esportivo</small>
         </div>
       </footer>

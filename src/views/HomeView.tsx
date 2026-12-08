@@ -1,10 +1,30 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, CalendarDays, Zap } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CalendarDays, Trophy, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getLiveMatches, getNotes } from '../lib/api';
 import { formatDateLong, formatDateTime, isLive, timeAgo, todayStr } from '../lib/format';
 import { partitionHomeArticles } from '../lib/home';
 import { ArticleCard, Empty, LiveMatchRow, SectionHeading, SkeletonCard, TypoCover } from '../components/ui';
+
+/** Manchete com a palavra de impacto em azul (Linear/Stripe): a última
+ * palavra do título real vai em `--color-accent-light`; nada é inventado. */
+function HeroTitle({ title, slug }: { title: string; slug: string }) {
+  const words = title.split(' ');
+  if (words.length <= 1) {
+    return (
+      <a href={`/noticias/${encodeURIComponent(slug)}`}>
+        <span className="hero-accent">{title}</span>
+      </a>
+    );
+  }
+  const last = words[words.length - 1];
+  const rest = words.slice(0, -1).join(' ');
+  return (
+    <a href={`/noticias/${encodeURIComponent(slug)}`}>
+      {rest} <span className="hero-accent">{last}</span>
+    </a>
+  );
+}
 
 export default function HomeView() {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -56,6 +76,15 @@ export default function HomeView() {
 
   const { hero, numbered, latest } = partitionHomeArticles(articles);
 
+  // Competições reais com jogos ao vivo — alimentam a faixa abaixo do hero.
+  const liveTournaments = useMemo(
+    () =>
+      Array.from(
+        new Set(live.map((m) => m.tournament?.name).filter((t): t is string => Boolean(t))),
+      ).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [live],
+  );
+
   return (
     <>
       <div className="edition-line">
@@ -65,8 +94,23 @@ export default function HomeView() {
         <span>Jornalismo esportivo independente</span>
       </div>
 
-      {/* Hero editorial em papel claro: manchete gigante, subtítulo em serifa,
-          capa embaixo — sem overlay escuro. Com 1 matéria só, é ela. */}
+      {/* Linha de dado vivo acima do hero (Stripe): contagem real, sem inventar. */}
+      <p className="live-data-line">
+        {loading ? (
+          <span>Carregando placares…</span>
+        ) : live.length > 0 ? (
+          <>
+            <i aria-hidden="true" />
+            {live.length} {live.length === 1 ? 'jogo ao vivo agora' : 'jogos ao vivo agora'}
+            <span>· atualizado a cada 15 s</span>
+          </>
+        ) : (
+          <span>Nenhum jogo ao vivo agora</span>
+        )}
+      </p>
+
+      {/* Hero tipográfico estilo Linear/Stripe: manchete Inter 64px com a
+          palavra de impacto em azul, chapéu, linha fina e capa embaixo. */}
       {loading ? (
         <div className="skeleton" style={{ minHeight: 420 }} />
       ) : hero ? (
@@ -76,7 +120,7 @@ export default function HomeView() {
             {hero.category} · Manchete do dia
           </span>
           <h1>
-            <a href={`/noticias/${encodeURIComponent(hero.slug)}`}>{hero.title}</a>
+            <HeroTitle title={hero.title} slug={hero.slug} />
           </h1>
           {hero.subtitle && <p className="hero-subtitle">{hero.subtitle}</p>}
           <div className="hero-meta">
@@ -115,6 +159,18 @@ export default function HomeView() {
         </section>
       )}
 
+      {/* Faixa de competições com jogos ao vivo (Stripe: faixa de logos).
+          Só aparece com dado real — sem competição ao vivo, sem faixa. */}
+      {liveTournaments.length > 0 && (
+        <div className="comp-strip" aria-label="Competições com jogos ao vivo">
+          {liveTournaments.map((t) => (
+            <a className="comp-chip" href="/ao-vivo" key={t}>
+              <Trophy size={13} /> {t}
+            </a>
+          ))}
+        </div>
+      )}
+
       {/* Lista numerada só existe quando há matérias além do hero — com 1
           matéria, nenhum bloco morto de "EM DESTAQUE" vazio. */}
       {!loading && numbered.length > 0 && (
@@ -141,7 +197,8 @@ export default function HomeView() {
 
       {error && <p className="inline-alert" role="status" style={{ marginTop: 20 }}>{error}</p>}
 
-      {/* Placar ao vivo: painel navy denso, linhas com minuto em destaque. */}
+      {/* Placar ao vivo EMOLDRADO logo abaixo do hero (Linear): painel navy
+          com borda de brilho azul, linhas densas com minuto em destaque. */}
       <section className="content-section">
         <div className="scoreboard">
           <div className="scoreboard-head">
@@ -155,7 +212,7 @@ export default function HomeView() {
                 : live.length > 0
                   ? `${live.length} ${live.length === 1 ? 'jogo' : 'jogos'} · atualizado a cada 15 s`
                   : 'Nenhum jogo ao vivo agora'}
-              <a className="text-link" href="/ao-vivo" style={{ color: 'var(--color-neon)' }}>
+              <a className="text-link" href="/ao-vivo">
                 Todos os placares <ArrowRight size={13} />
               </a>
             </small>

@@ -32,11 +32,12 @@ export function TeamLogo({ name, logo, size = 26 }: { name: string; logo?: strin
   );
 }
 
-/** Cor de acento de cada categoria — usada só na capa tipográfica e na faixa dela. */
+/** Cor de acento de cada categoria — usada só na capa tipográfica e na faixa dela.
+ * Paleta azul (rodada 2): sem verde em nenhuma categoria. */
 export function categoryAccent(category: string): string {
   switch (category) {
     case 'Futebol Brasileiro':
-      return '#6EFF3F';
+      return '#7A73FF';
     case 'Internacional':
       return '#7CC4FF';
     case 'Mercado da Bola':
@@ -50,8 +51,21 @@ export function categoryAccent(category: string): string {
     case 'Geral':
       return '#93A5BD';
     default:
-      return '#6EFF3F';
+      return '#7A73FF';
   }
+}
+
+/**
+ * Cor lateral de cada competição (barra do grupo no Ao Vivo e no
+ * calendário, padrão PostHog): tons de azul determinísticos a partir do
+ * nome — a mesma competição sempre tem a mesma cor.
+ */
+const COMPETITION_COLORS = ['#635BFF', '#7A73FF', '#9ECBFF', '#5E6AD2', '#7CC4FF', '#9DB4FF', '#3D6EA5'];
+
+export function competitionColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return COMPETITION_COLORS[hash % COMPETITION_COLORS.length];
 }
 
 /**
