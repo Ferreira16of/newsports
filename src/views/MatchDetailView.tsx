@@ -25,12 +25,14 @@ function LineupCard({ title, side }: { title: string; side: MatchLineups['home']
   return (
     <div className="rounded-lg border border-white/10 bg-[#0C2E4E] p-5 transition-colors hover:border-[#7A73FF]/50">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-        <div>
-          <h3 className="font-sans text-base font-extrabold uppercase text-[#F7F8F8]">{title}</h3>
+        {/* min-w-0 + quebra de palavra no h3: o nome ("FEYENOORD ROTTERDAM")
+            não pode empurrar a largura do card para além da fração do grid. */}
+        <div className="min-w-0">
+          <h3 className="font-sans text-base font-extrabold uppercase text-[#F7F8F8] [overflow-wrap:anywhere]">{title}</h3>
           {side.coach && <small className="text-[11px] text-[#8A8F98]">Técnico: {side.coach}</small>}
         </div>
         {side.formation && (
-          <span className="inline-block bg-[#0A1E33] px-2 py-1 font-mono text-[11px] font-extrabold text-[#9ECBFF]">
+          <span className="inline-block shrink-0 bg-[#0A1E33] px-2 py-1 font-mono text-[11px] font-extrabold text-[#9ECBFF]">
             {side.formation}
           </span>
         )}

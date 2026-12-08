@@ -806,7 +806,8 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .live-hub-more { margin-top: 16px; }
 
 /* ================= HOME ================= */
-.home-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
+.home-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+.home-layout > * { min-width: 0; }
 .home-rail { display: none; }
 .home-greeting h1 { font-family: var(--font-display); font-size: 24px; font-weight: 800; margin: 0 0 2px; }
 .home-greeting p { color: var(--color-text-muted); font-size: 13px; margin: 0 0 18px; }
@@ -814,7 +815,8 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .home-days { margin-top: 8px; }
 
 /* ================= AO VIVO (console) ================= */
-.live-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 24px; }
+.live-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+.live-layout > * { min-width: 0; }
 .live-rail { display: none; }
 .live-toolbar {
   position: sticky; top: 56px; z-index: 15;
@@ -920,7 +922,10 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 
 .match-segments {
   display: flex; gap: 8px; overflow-x: auto;
-  position: sticky; top: 56px; z-index: 15;
+  /* top 97px = topbar mobile (56px) + barra compacta do placar (~41px):
+     a barra é fixed com z-index maior e cobriria os segmentos se eles
+     grudassem em 56px. No desktop os segmentos somem (display: none). */
+  position: sticky; top: 97px; z-index: 15;
   background: var(--color-bg);
   padding: 10px 0;
   border-bottom: 1px solid var(--color-border);
@@ -937,8 +942,11 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 }
 .match-segments button:hover { border-color: var(--color-accent-light); color: #fff; }
 
-.match-columns { display: grid; gap: 24px; margin-top: 20px; }
-.match-section { scroll-margin-top: 140px; margin-bottom: 28px; }
+.match-columns { display: grid; gap: 24px; margin-top: 20px; grid-template-columns: minmax(0, 1fr); }
+.match-columns > * { min-width: 0; }
+/* 156px = segmentos mobile grudados (97px + ~51px de altura) + folga;
+   no desktop fica acima do rail (top 112px). */
+.match-section { scroll-margin-top: 156px; margin-bottom: 28px; }
 .match-updated { font-size: 11px; color: var(--color-text-muted); margin-top: 14px; }
 .match-context dl { margin: 0; }
 .match-context dl div {
@@ -1004,10 +1012,16 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .stats-bars { margin-top: 20px; }
 .stats-source { font-size: 11px; color: var(--color-text-muted); margin-top: 4px; }
 
-/* Escalações: segmented no mobile, lado a lado no desktop. */
+/* Escalações: 1 coluna por padrão (empilhadas). 2 colunas só quando o
+   rail for largo o bastante — ver a @container abaixo. Nunca duas
+   frações nuas: o min-content do card (nome longo + badge + padding)
+   estourava a fração e empurrava a página para fora (rolagem horizontal). */
 .lineup-toggle { margin-bottom: 12px; }
-.lineup-cards { display: grid; gap: 12px; }
-.lineup-cards .lineup-side { display: none; }
+.lineup-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.lineup-cards .lineup-side { display: none; min-width: 0; }
+@container (min-width: 620px) {
+  .lineup-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
 .lineup-cards.show-home .lineup-side.home { display: block; }
 .lineup-cards.show-away .lineup-side.away { display: block; }
 
@@ -1608,8 +1622,10 @@ form.team-add-row input {
   }
 
   .match-columns { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: start; }
-  .match-rail { position: sticky; top: 88px; display: grid; gap: 28px; }
-  .lineup-cards { grid-template-columns: 1fr 1fr; }
+  /* top 112px = topbar (64px) + barra compacta do placar (~41px) + folga:
+     com 88px o topo do rail deslizava para baixo da barra fixa e ficava coberto. */
+  .match-rail { position: sticky; top: 112px; display: grid; gap: 28px; min-width: 0; container-type: inline-size; }
+  .match-rail > * { min-width: 0; }
   .lineup-cards .lineup-side { display: block; }
   .lineup-toggle { display: none; }
 
