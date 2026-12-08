@@ -100,8 +100,16 @@ describe('StatsDonut — donut de estatísticas (MatchDetailView)', () => {
     assert.ok(html.includes('stats-donut'), 'donut não renderizou');
     assert.ok(html.includes('<b>24</b>'), 'total de finalizações (14+10=24) não está no centro');
     assert.ok(html.includes('finalizações'), 'rótulo do total sumiu');
-    assert.ok(html.includes('Time A · 14'), 'legenda do mandante sumiu');
-    assert.ok(html.includes('Time B · 10'), 'legenda do visitante sumiu');
+    // Legenda com valores mono: "Time A · <b>14</b>" (vencedor em destaque).
+    assert.ok(html.includes('Time A'), 'legenda do mandante sumiu');
+    assert.ok(html.includes('<b>14</b>'), 'valor do mandante (14) não está em mono na legenda');
+    assert.ok(html.includes('Time B'), 'legenda do visitante sumiu');
+    assert.ok(html.includes('<b>10</b>'), 'valor do visitante (10) não está em mono na legenda');
+    // Seletor de métrica do donut 168px (Finalizações · Posse · Chutes no gol).
+    assert.ok(html.includes('Finalizações'), 'seletor de métrica sem Finalizações');
+    assert.ok(html.includes('Posse'), 'seletor de métrica sem Posse');
+    assert.ok(html.includes('Chutes no gol'), 'seletor de métrica sem Chutes no gol');
+    assert.ok(html.includes('width="168"'), 'donut não cresceu para 168px');
   });
 
   it('com stats: renderiza as barras comparativas por métrica', () => {
@@ -130,7 +138,7 @@ describe('selectRoundMatches — "Outros jogos da rodada" (MatchDetailView)', ()
     assert.ok(code.includes('match-round'), 'seção .match-round não existe');
     assert.ok(code.includes('Outros jogos da rodada'), 'título da seção sumiu');
     assert.ok(code.includes('getCalendar(dateStr)'), 'jogos não vêm de getCalendar');
-    assert.ok(code.includes('{roundMatches.length > 0 && ('), 'seção não é condicionada a roundMatches.length > 0');
+    assert.ok(code.includes('{roundMatches.length > 0 ? ('), 'seção não é condicionada a roundMatches.length > 0');
     assert.ok(code.includes('selectRoundMatches(list, id,'), 'view não usa selectRoundMatches');
   });
 

@@ -1,10 +1,13 @@
-// New Sports — guarda de layout do match center (2026-12-08).
+// New Sports — guarda de layout do match center (2026-12-08, redesign
+// da página do jogo, grade de 4 faixas sem rail).
+//
 // O detalhe do jogo estourava a borda direita em 1365px (sidebar
 // aberta): `.lineup-cards` com `1fr 1fr` puro deixava o min-content do
 // card (nome longo + badge + padding) crescer além da fração, o grid
-// empurrava o rail e a página ganhava rolagem horizontal. E o topo do
-// `.match-rail` (sticky, 88px) deslizava para baixo da barra fixa do
-// placar (64px topbar + ~41px compacta) e ficava coberto.
+// empurrava o rail e a página ganhava rolagem horizontal. A grade nova
+// matou o rail: `.match-grid` com faixas (Lances 7 + Estatísticas 5,
+// Escalações 12, Sobre 4 + Rodada 8) e as escalações regidas por
+// container query ≥ 640px sobre a própria faixa de escalações.
 // Estes testes leem o CSS estático e quebram se a correção regredir.
 // Não tocam em rede nem no Supabase.
 import { describe, it } from 'node:test';
@@ -34,7 +37,7 @@ const topOf = (css: string, sel: string) => {
   return Number(m[1]);
 };
 
-describe('escalações sem overflow', () => {
+describe('escalações sem overflow (grade nova, sem rail)', () => {
   it('.lineup-cards nunca usa 1fr 1fr puro', () => {
     // Escopo: só as regras de .lineup-cards. Outras grades (ex.:
     // .editor-form-row no admin) usam 1fr 1fr legitimamente.
@@ -53,25 +56,26 @@ describe('escalações sem overflow', () => {
       '.lineup-cards base não usa grid-template-columns: minmax(0, 1fr)',
     );
   });
-  it('container query do rail: 2 colunas só com rail >= 620px', () => {
+  it('container query da faixa de escalações: 2 colunas só com ≥ 640px', () => {
     const css = rules();
-    const m = css.match(/@container\s*\(min-width:\s*620px\)\s*\{([\s\S]*?)\n\}/);
-    assert.ok(m, 'falta @container (min-width: 620px) para as escalações');
+    const m = css.match(/@container\s*\(min-width:\s*640px\)\s*\{([\s\S]*?)\n\}/);
+    assert.ok(m, 'falta @container (min-width: 640px) para as escalações');
     assert.ok(m[1].includes('.lineup-cards'), 'a container query não rege .lineup-cards');
     assert.ok(
       m[1].includes('grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'),
       'a container query não usa minmax(0, 1fr) minmax(0, 1fr)',
     );
+    assert.ok(m[1].includes('.lineup-toggle'), 'a container query não esconde o toggle no desktop');
   });
-  it('.match-rail é o container (inline-size) da query', () => {
+  it('.match-lineups-band é o container (inline-size) da query', () => {
     assert.ok(
-      baseRule(rules(), '.match-rail').includes('container-type: inline-size'),
-      '.match-rail não define container-type: inline-size',
+      baseRule(rules(), '.match-lineups-band').includes('container-type: inline-size'),
+      '.match-lineups-band não define container-type: inline-size',
     );
   });
-  it('blindagem min-width: 0 na cadeia match-columns > rail > lineup', () => {
+  it('blindagem min-width: 0 na cadeia match-grid > band > lineup', () => {
     const css = rules();
-    for (const sel of ['.match-columns > *', '.match-rail', '.match-rail > *', '.lineup-cards', '.lineup-side']) {
+    for (const sel of ['.match-grid > *', '.match-band > *', '.lineup-cards', '.lineup-side']) {
       assert.ok(
         baseRule(css, sel).includes('min-width: 0'),
         `${sel} não tem min-width: 0`,
@@ -79,22 +83,73 @@ describe('escalações sem overflow', () => {
     }
   });
   it('LineupCard: cabeçalho com min-w-0 e h3 com quebra de palavra', () => {
-    const code = src('src/views/MatchDetailView.tsx');
-    assert.ok(code.includes('<div className="min-w-0">'), 'LineupCard perdeu o min-w-0 no div do cabeçalho');
+    const code = src('src/components/LineupCard.tsx');
+    assert.ok(code.includes('<div className="min-w-0 flex-1">'), 'LineupCard perdeu o min-w-0 no div do cabeçalho');
     assert.ok(code.includes('[overflow-wrap:anywhere]'), 'h3 do LineupCard perdeu o overflow-wrap: anywhere');
     assert.ok(code.includes('inline-block shrink-0 bg-[#0A1E33]'), 'badge de formação do LineupCard perdeu o shrink-0');
+    assert.ok(code.includes('<TeamLogo'), 'LineupCard perdeu o escudo no cabeçalho');
+  });
+});
+
+describe('grade de 4 faixas (sem rail)', () => {
+  it('.match-grid existe e as faixas usam minmax(0, fr)', () => {
+    const css = rules();
+    assert.ok(baseRule(css, '.match-grid').includes('display: grid'), '.match-grid não é grid');
+    assert.ok(
+      css.includes('.match-band-events-stats { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr)'),
+      'faixa Lances+Estatísticas não é 7fr/5fr com minmax(0, fr)',
+    );
+    assert.ok(
+      css.includes('.match-band-context-round { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr)'),
+      'faixa Sobre+Rodada não é 4fr/8fr com minmax(0, fr)',
+    );
+  });
+  it('o rail morreu: nada de .match-columns, .match-rail ou top 112px', () => {
+    const css = rules();
+    const view = src('src/views/MatchDetailView.tsx');
+    for (const dead of ['.match-columns', '.match-rail']) {
+      assert.ok(!css.includes(dead), `CSS ainda tem ${dead} — o rail morreu na grade nova`);
+      assert.ok(!view.includes(dead), `view ainda usa ${dead} — o rail morreu na grade nova`);
+    }
+    assert.ok(!css.includes('top: 112px'), 'CSS ainda tem top: 112px do rail');
+    assert.ok(!css.includes('.score-header-refresh'), 'CSS ainda tem .score-header-refresh — o botão saiu do cartão');
+  });
+  it('Sobre estica para 12 colunas sem Rodada (4 campos lado a lado)', () => {
+    const css = rules();
+    const view = src('src/views/MatchDetailView.tsx');
+    assert.ok(view.includes('match-context-wide'), 'view não tem a variante larga de Sobre o jogo');
+    assert.ok(
+      css.includes('.match-context-wide dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))'),
+      '.match-context-wide não vira 4 colunas com minmax(0, 1fr)',
+    );
+  });
+  it('placar-herói tem borda lateral de competição', () => {
+    const css = rules();
+    assert.ok(
+      baseRule(css, '.score-header-card').includes('border-left: 3px solid var(--group-color'),
+      '.score-header-card não tem a borda lateral de competição',
+    );
+    const header = src('src/components/ScoreHeader.tsx');
+    assert.ok(header.includes('competitionColor'), 'ScoreHeader não usa competitionColor');
+    assert.ok(!header.includes('score-header-refresh'), 'ScoreHeader ainda tem o botão refresh do cartão');
+  });
+  it('trilho da timeline tem 3px e nós sólidos', () => {
+    const css = rules();
+    const rail = baseRule(css, '.match-timeline-list::before');
+    assert.ok(rail.includes('width: 3px'), `trilho da timeline não tem 3px (${rail.trim()})`);
+    assert.ok(baseRule(css, '.match-timeline-node').includes('width: 12px'), 'nó da timeline não tem 12px');
+    assert.ok(baseRule(css, '.match-timeline-node.node-goal').includes('width: 16px'), 'nó de gol não tem 16px');
+    assert.ok(
+      baseRule(css, '.match-timeline-node.node-goal').includes('background: #635BFF'),
+      'nó de gol não é preenchido de acento',
+    );
   });
 });
 
 describe('sobreposição do placar compacto', () => {
-  it('.match-rail fica abaixo da barra fixa (top >= 105px)', () => {
-    // 64px topbar + ~41px barra compacta = 105px.
-    assert.ok(topOf(rules(), '.match-rail') >= 105, `.match-rail top < 105px (${topOf(rules(), '.match-rail')}px)`);
-  });
-  it('.match-section scroll-margin-top fica abaixo do rail e dos segmentos', () => {
+  it('.match-section scroll-margin-top fica abaixo dos segmentos', () => {
     const css = rules();
     const margin = Number(baseRule(css, '.match-section').match(/scroll-margin-top:\s*(\d+)px/)?.[1]);
-    assert.ok(margin > topOf(css, '.match-rail'), `scroll-margin-top (${margin}px) <= top do rail`);
     // Segmentos mobile grudados em 97px + ~51px de altura = 148px.
     assert.ok(margin >= 148, `scroll-margin-top (${margin}px) < 148px: âncora ficaria sob os segmentos no mobile`);
   });
@@ -108,7 +163,7 @@ describe('sobreposição do placar compacto', () => {
 describe('home e ao-vivo: mesma blindagem', () => {
   it('.home-layout e .live-layout têm coluna minmax(0, 1fr) já na base', () => {
     const css = rules();
-    for (const sel of ['.home-layout', '.live-layout', '.match-columns']) {
+    for (const sel of ['.home-layout', '.live-layout']) {
       assert.ok(
         baseRule(css, sel).includes('grid-template-columns: minmax(0, 1fr)'),
         `${sel} base não usa grid-template-columns: minmax(0, 1fr)`,

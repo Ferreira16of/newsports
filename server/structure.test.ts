@@ -118,7 +118,8 @@ describe('CSS estrutural (§11.2)', () => {
       '.schedule-callout',
       '.scoreboard',
       '.tournament-group',
-      '.match-grid',
+      // '.match-grid' saiu da lista de mortos: o redesign da página do
+      // jogo (2026-12-08) reutilizou o nome para a grade nova de 4 faixas.
       '.calendar-toolbar',
       '.page-intro',
       '.team-grid',
@@ -145,6 +146,7 @@ describe('CSS estrutural (§11.2)', () => {
       '.day-strip',
       '.day-row',
       '.match-timeline',
+      '.match-grid',
       '.stats-donut',
       '.sticky-action-bar',
       '.settings-nav',

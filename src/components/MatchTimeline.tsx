@@ -1,31 +1,33 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Incident } from '../types';
+import { filterIncidentsByType, type IncidentFilter } from '../lib/match';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
 
 /**
- * Linha do tempo de eventos da partida (Flask): trilho de minuto à
- * esquerda, grupos colapsáveis por período com o placar ao fim de
- * cada grupo, lances como cartões (gols em destaque).
+ * Linha do tempo de eventos da partida (Checkly + Flask): trilho de
+ * 3px com nós sólidos coloridos por tipo, grupos colapsáveis por
+ * período com o placar ao fim de cada grupo, filtro por tipo de
+ * lance. O ícone emoji saiu do trilho — o tipo é comunicado pela
+ * cor do nó + pelo texto; só o gol mantém o marcador visual (nó de
+ * 16px preenchido de acento com a bola em branco).
  */
 
-function incidentIcon(type: Incident['type']): string {
+type NodeKind = 'goal' | 'yellow' | 'red' | 'sub' | 'other';
+
+function nodeKind(type: Incident['type']): NodeKind {
   switch (type) {
     case 'goal':
-      return '⚽';
+      return 'goal';
     case 'yellowCard':
-      return '🟨';
+      return 'yellow';
     case 'redCard':
     case 'yellowRedCard':
-      return '🟥';
+      return 'red';
     case 'substitution':
-      return '🔄';
-    case 'var':
-      return '📺';
-    case 'penaltyMissed':
-      return '❌';
+      return 'sub';
     default:
-      return '•';
+      return 'other';
   }
 }
 
@@ -41,20 +43,29 @@ export default function MatchTimeline({
   awayName,
   homeScore,
   awayScore,
+  filter = 'all',
+  live = false,
 }: {
   incidents: Incident[];
   homeName: string;
   awayName: string;
   homeScore?: number;
   awayScore?: number;
+  /** Filtro por tipo, controlado pela view (MatchEventFilter). */
+  filter?: IncidentFilter;
+  /** Jogo ao vivo: o lance mais recente ganha o selo "MAIS RECENTE". */
+  live?: boolean;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const sorted = [...incidents]
     .filter((i) => i.type !== 'period')
     .sort((a, b) => a.time - b.time || (a.addedTime ?? 0) - (b.addedTime ?? 0));
+  const filtered = filterIncidentsByType(sorted, filter);
+  // Último lance da lista filtrada (ordem cronológica ascendente).
+  const latestId = live && filtered.length > 0 ? String(filtered[filtered.length - 1].id) : null;
 
   const groups = new Map<string, Incident[]>();
-  for (const inc of sorted) {
+  for (const inc of filtered) {
     const p = periodOf(inc);
     const list = groups.get(p) ?? [];
     list.push(inc);
@@ -62,6 +73,12 @@ export default function MatchTimeline({
   }
   const order = ['1º tempo', '2º tempo', 'Prorrogação'];
   const ordered = Array.from(groups.entries()).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+
+  if (filtered.length === 0) {
+    return (
+      <p className="match-timeline-empty-filter">Nenhum lance deste tipo nesta partida.</p>
+    );
+  }
 
   return (
     <div className="match-timeline">
@@ -91,13 +108,17 @@ export default function MatchTimeline({
                 {list.map((inc) => {
                   const localized = getLocalizedIncident(inc, homeName, awayName);
                   const isGoal = inc.type === 'goal';
+                  const isLatest = latestId !== null && String(inc.id) === latestId;
+                  const itemClasses = ['match-timeline-item'];
+                  if (isGoal) itemClasses.push('goal');
+                  if (isLatest) itemClasses.push('latest');
                   return (
-                    <li key={String(inc.id)} className={`match-timeline-item ${isGoal ? 'goal' : ''}`}>
+                    <li key={String(inc.id)} className={itemClasses.join(' ')}>
                       <b className="match-timeline-minute">
                         {inc.time}'{inc.addedTime ? `+${inc.addedTime}` : ''}
                       </b>
-                      <span className="match-timeline-icon" aria-hidden="true">
-                        {incidentIcon(inc.type)}
+                      <span className={`match-timeline-node node-${nodeKind(inc.type)}`} aria-hidden="true">
+                        {isGoal ? '⚽' : null}
                       </span>
                       <span className="match-timeline-text">
                         <strong>{localized.actionTitle}</strong>
@@ -107,6 +128,7 @@ export default function MatchTimeline({
                         <small className="match-timeline-team">
                           {localized.teamName || (inc.isHome ? homeName : awayName)}
                         </small>
+                        {isLatest && <span className="match-timeline-latest">Mais recente</span>}
                       </span>
                       {isGoal && inc.homeScore !== undefined && (
                         <span className="match-timeline-score">

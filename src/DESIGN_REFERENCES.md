@@ -628,3 +628,192 @@ checklist, busca, abas.
   nenhuma marca, logo, texto ou cor proprietária das referências foi
   copiada; só layout, ordem e comportamento.
 
+## 8. Rodada 4 — redesign da página do jogo (2026-12-08)
+
+A rodada 3 transformou o site num app de placares, mas `/jogo/:id`
+ficou como uma pilha de painéis: Lances à esquerda, Estatísticas à
+direita, escalações enterradas lá embaixo numa tira estreita de
+~300px, coluna esquerda vazia (~60% da largura) depois dos Lances.
+O Anthony mandou o print e apontou o ponto exato: "essas liinhas" —
+as divisórias e o trilho da timeline são frágeis e genéricos. Esta
+rodada troca a **grade da página**: 4 faixas (herói → Lances +
+Estatísticas → Escalações em largura total → Sobre + Rodada), sem
+rail — a escalação ganha ~480px por time a 1366px e a coluna vazia
+morre. Paleta e tokens NÃO mudam (ver §6.1); o app shell NÃO é
+tocado. Especificação completa em
+`~/workspace/goals/new-sports-no-ar/files/redesign-jogo-especificacao.md`.
+
+### 8.1 O que foi explorado nesta rodada
+
+- **`search_screens`: 10 buscas** focadas na página do jogo (nº de
+  resultados entre parênteses): live match scoreboard (10), sports
+  match detail (9), live activity feed timeline (188), statistics
+  dashboard comparison (12), event timeline (520), tabs detail view
+  (1378), leaderboard table (1380), head to head comparison panel
+  (1510), team roster lineup (1192), dark dashboard widgets grid
+  (1092), live blog feed (44), scoreboard widget (90). A busca por
+  palavra continua ruidosa — "sports match detail" e "team roster
+  lineup" devolvem SaaS sem relação. Os achados vieram de "live
+  activity feed timeline" (Flask/Shortcut), "event timeline"
+  (Checkly), "tabs detail view" (Shortcut/Twenty), "statistics
+  dashboard comparison" (CodeSandbox) e "dark dashboard widgets
+  grid" (Sentry/Twenty).
+- **6 telas inspecionadas em imagem 1x de verdade** (não só notas de
+  texto), todas as 6 no `build_recipe`.
+- **`build_recipe`** com as 6 telas, com a direção escuro-único/azul/
+  sem-verde e a tese da grade de 4 faixas registrada no brief.
+  Arquivos: `~/workspace/newsports/screenrove-build-recipe-4.json`
+  (retorno completo) e
+  `~/workspace/newsports/screenrove-build-recipe-brief-4.md` (texto
+  do brief). Motions medidas no brief: abas (`interior-tabs`, 467ms),
+  tabela ordenável (`interior-sortable-table`, cascata 18ms/linha),
+  lista reordenável (`interior-reorder-list`).
+- Direção visual medida no brief 4 (Linear, captura 2026-09-20):
+  Inter para display/corpo/UI; mono Fira Code como alternativa
+  gratuita ao Berkeley Mono (licenciado) — Fira Code já era o mono
+  do NS. Cantos de 8px para controles compactos; estados vazios
+  explicam o conceito e dão uma primeira ação clara.
+
+### 8.2 As 6 referências novas — o que cada uma ensina em termos de ESTRUTURA
+
+Os produtos podem ter mudado desde a data de captura. As telas são
+referência de layout, ordem e comportamento — não foi copiado marca,
+logo, texto ou cor proprietária de ninguém.
+
+### 1. Checkly — Events
+- **ID:** `checkly-product-events` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/checkly/product/checkly-product-events
+- **O que a imagem mostra:** "Events" com uma frase explicativa, uma
+  faixa de filtros com checkboxes + bolinha colorida (Failures
+  vermelho, Recoveries verde, Degradations âmbar, Test Sessions) e,
+  abaixo, um **trilho vertical de datas** ("Today" com ícone de
+  calendário, depois "Oct 21 2026") com uma linha fina ligando um
+  cartão de evento ("AI assistant: … ran successfully", com hora à
+  direita) e um estado vazio em small caps ("NO EVENTS FOUND").
+- **O que ensina em ESTRUTURA:** timeline organizada por um trilho
+  de datas à esquerda + filtro por tipo com bolinha colorida acima
+  dela + estado vazio digno, em caixa alta.
+- **Aplicação no NS →** Lances (`MatchTimeline`): trilho de 3px,
+  faixa de filtros Todos/Gols/Cartões/Substituições/Outros com
+  bolinha semântica, estado vazio em small caps.
+
+### 2. Shortcut — Epic detail
+- **ID:** `shortcut-product-epic-detail` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/shortcut/product/shortcut-product-epic-detail
+- **O que a imagem mostra:** breadcrumb, título grande, abas com
+  contadores (Overview, Docs 0, Dependencies, Stories 8, Comments 0,
+  Reports), seções com cabeçalho + botão Expand (Docs, Dependencies,
+  Stories com barra de filtros e tabela densa) e um **rail direito**
+  com barra de progresso ("13% Completed, 50% In Progress"),
+  Details colapsável (rótulo à esquerda, valor à direita) e Stats
+  colapsável (rótulo + ícone + valor + %).
+- **O que ensina em ESTRUTURA:** página de detalhe = coluna
+  principal com seções e tabela densa + rail de contexto e números
+  com colapsáveis; contadores nas abas; progresso como barra no rail.
+- **Aplicação no NS →** esqueleto do match center: placar-herói +
+  seções com contagem no título ("Escalações · 22 titulares") +
+  Sobre o jogo como coluna de campos; o rail em si morre na grade
+  nova, mas o padrão Details/Stats vira o widget de contexto.
+
+### 3. Twenty — Company record
+- **ID:** `twenty-product-company-record` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/twenty/product/twenty-product-company-record
+- **O que a imagem mostra:** duas colunas — à esquerda, **Fields**
+  agrupada (General/Business/Contact/System) com rótulo à esquerda e
+  valor à direita, valores vazios em cinza claro ("Address",
+  "Linkedin" como placeholder); à direita, a aba **Timeline** com
+  divisor de mês ("October 2026"), trilho vertical com nós de ícone,
+  tempos relativos à direita ("4 minutes ago", "about 1 hour ago")
+  e um cartão de diff expansível.
+- **O que ensina em ESTRUTURA:** campos e timeline convivem lado a
+  lado quando cada um tem sua coluna e seu ritmo — campos como lista
+  de definição, eventos como trilho com tempo relativo.
+- **Aplicação no NS →** Sobre o jogo como coluna de campos (rótulo/
+  valor, vazio em cinza) ao lado de Outros jogos; Lances como
+  timeline com tempos relativos e grupos por período.
+
+### 4. CodeSandbox — Plan details comparison table
+- **ID:** `codesandbox-plan-details` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/codesandbox/flows#codesandbox-plan-details
+- **O que a imagem mostra:** tabela de comparação **escura, sem
+  bordas externas**: coluna de rótulo à esquerda (título em negrito +
+  descrição cinza), valores centralizados por coluna, divisores
+  hairline por linha, checks em verde (estrutura, não a cor).
+- **O que ensina em ESTRUTURA:** comparação lado a lado não precisa
+  de cartões — uma tabela sem bordas externas, com rótulo descritivo
+  e valores alinhados por coluna, é mais legível que dois painéis
+  separados.
+- **Aplicação no NS →** Estatísticas como linhas "versus" (valor
+  casa · rótulo · valor fora) e Escalações como confronto lado a
+  lado em largura total.
+
+### 5. Twenty — My First Dashboard
+- **ID:** `twenty-product-dashboard` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/twenty/product/twenty-product-dashboard
+- **O que a imagem mostra:** grade de widgets em 2 colunas com borda
+  de 1px e raio 8px; donut "Deals by Company" com total grande no
+  centro ("11 Total") e **legenda paginada** ("‹ 1/2 ›" + amostras de
+  cor); gráfico de barras com o valor no topo de cada barra; widgets
+  com título próprio ("Pipeline Value by Stage", "Revenue Timeline").
+- **O que ensina em ESTRUTURA:** donut com total no centro + legenda
+  que pagina quando há muitas séries; widgets com título e ritmo
+  próprios numa grade equilibrada.
+- **Aplicação no NS →** `StatsDonut` 168px com seletor de métrica
+  (a "paginação" da legenda vira troca de métrica: Finalizações ·
+  Posse · Chutes no gol) e grade de faixas com widgets de ritmos
+  diferentes.
+
+### 6. Sentry — Screenrove Research dashboard
+- **ID:** `sentry-product-dashboard` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/sentry/product/sentry-product-dashboard
+- **O que a imagem mostra:** barra de filtros no topo ("All Envs",
+  "24H", "All Releases", "10 minutes"), grade de widgets 3×2 com
+  título próprio e seletor de séries ("+1 more") em cada widget,
+  **estados vazios dentro do widget** ("No data to plot. Try
+  adjusting the filters.", "No results found for your query") e um
+  widget de anel de score ("Performance Score", número grande no
+  centro).
+- **O que ensina em ESTRUTURA:** widget vazio não some nem deixa
+  buraco — ele explica e dá uma ação, mantendo seu lugar na grade;
+  o anel de score é um widget como os outros.
+- **Aplicação no NS →** `stats`/`lineups` `null` mantêm o lugar na
+  grade com o estado "indisponível" + retry; o donut é um widget de
+  score entre os outros.
+
+### 8.3 Direção para implementação (resumo)
+
+Grade de 4 faixas (herói 12 → Lances 7 + Estatísticas 5 →
+Escalações 12 → Sobre 4 + Rodada 8), sem rail sticky. Placar-herói
+com faixa lateral de competição + minuto em pill; timeline com
+trilho de 3px, nós sólidos com cor por tipo, nó de gol 16px
+preenchido, filtro por tipo e selo "MAIS RECENTE"; estatísticas
+como tabela de comparação com donut de 168px e seletor de métrica;
+escalações em confronto lado a lado (~480px por time a 1366px);
+Sobre como coluna de campos; Compartilhar como terceira ação
+(copiar link, com confirmação). Regras duras de responsividade:
+`minmax(0, 1fr)` em toda grade de 2 colunas, `min-width: 0` em
+toda a cadeia, container query ≥ 640px para as escalações,
+segmentos mobile com `top: 97px`, `scroll-margin-top: 156px`, nada
+de máscara global de `overflow-x`. Inventário completo de
+componentes criados/alterados/removidos na especificação (§13).
+
+### 8.4 O que NÃO foi encontrado (e como contornar)
+
+- **Nenhum produto esportivo no catálogo** (confirmado de novo;
+  ver §6.5 e §7.4). As 10 buscas desta rodada com termos esportivos
+  ("live match scoreboard" 10, "sports match detail" 9, "team
+  roster lineup" 1192) devolveram SaaS genérico ou telas sem
+  relação — o termo casa por palavra solta. Placar, minuto, eventos
+  e escalação continuam desenhados a partir do modelo de dados NS.
+- **O Checkly é tema claro** — sua estrutura (trilho + filtros por
+  tipo + estado vazio) foi transposta para o escuro azul NS; suas
+  cores não foram copiadas (as bolinhas do filtro usam o acento NS
+  e cores semânticas: âmbar para amarelo, vermelho para vermelho).
+- **Contorno:** os padrões esportivos vestem os padrões genéricos
+  medidos aqui: timeline com trilho e filtros (Checkly + Flask),
+  detalhe com rail de contexto (Shortcut + Twenty), tabela de
+  comparação (CodeSandbox), grade de widgets com donut (Twenty +
+  Sentry). Nenhuma referência esportiva foi inventada — e nenhuma
+  marca, logo, texto ou cor proprietária das referências foi copiada;
+  só layout, ordem e comportamento.
+

@@ -13,10 +13,12 @@
  * inferior com 5 abas no mobile, busca como paleta ⌘K, feed único
  * cronológico com trilho de tempo. As classes do sistema antigo
  * (.topline, .site-header, .masthead-*, .live-strip, .hero-*,
- * .article-grid, .scoreboard, .match-grid, .page-intro, .top-list,
+ * .article-grid, .scoreboard, .page-intro, .top-list,
  * .comp-strip, .notes-section, .calendar-toolbar, .team-grid,
  * .tabs/.tab do admin, .admin-panel empilhado) foram removidas;
- * nascem as do novo sistema, listadas abaixo por seção.
+ * nascem as do novo sistema, listadas abaixo por seção. (O nome
+ * .match-grid, da grade antiga, foi reutilizado em 2026-12-08 para
+ * a grade de 4 faixas da página do jogo.)
  */
 
 @theme {
@@ -405,13 +407,16 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .rich-editor h2 { font-size: 22px; text-transform: uppercase; margin: 18px 0 8px; color: var(--color-text); }
 .rich-editor blockquote { border-left: 4px solid var(--color-accent); margin: 14px 0; padding: 8px 14px; background: var(--color-surface-blue); font-style: italic; }
 
-/* Minuto em destaque: o tempo do jogo é a informação principal. */
+/* Minuto em destaque: o tempo do jogo é a informação principal.
+   Pill de acento quando ao vivo (fundo tint + borda de acento, ponto
+   vermelho semântico pulsando); neutra quando encerrado/agendado. */
 .match-minute {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 14px;
-  background: rgba(255, 69, 58, 0.15);
-  border: 1px solid rgba(255, 69, 58, 0.4);
-  color: var(--color-live);
+  background: rgba(99, 91, 255, 0.14);
+  border: 1px solid var(--color-accent);
+  border-radius: 999px;
+  color: #fff;
   font-family: var(--font-mono); font-size: 15px; font-weight: 800; letter-spacing: 0.06em;
 }
 .match-minute i {
@@ -426,11 +431,13 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 }
 .match-minute.not-live i { display: none; }
 
-/* Barras comparativas de estatísticas (donut + barras). */
+/* Barras comparativas de estatísticas (donut + barras versus). */
 .stat-row { margin-bottom: 18px; }
-.stat-row .stat-label { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--color-text); }
-.stat-row .stat-label span:first-child, .stat-row .stat-label span:last-child { font-family: var(--font-mono); color: var(--color-text); }
-.stat-row .stat-label span:nth-child(2) { color: var(--color-text-muted); }
+.stat-row .stat-label { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--color-text); }
+.stat-row .stat-label .stat-value { font-family: var(--font-mono); font-size: 15px; font-weight: 800; color: var(--color-text); }
+.stat-row .stat-label .stat-value.winner { color: #fff; }
+.stat-row .stat-label .stat-value.loser { color: var(--color-text-muted); }
+.stat-row .stat-label .stat-name { color: var(--color-text-muted); text-align: center; }
 .stat-bar { height: 8px; display: flex; background: rgba(247, 248, 248, 0.1); overflow: hidden; }
 .stat-bar > div:first-child { background: var(--color-accent); }
 .stat-bar > div:last-child { background: #3d6ea5; }
@@ -869,10 +876,30 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 /* ================= MATCH CENTER ================= */
 .match-layout { max-width: 1120px; margin: 0 auto; }
 .match-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.match-top-actions { display: flex; align-items: center; gap: 8px; }
+.match-top-share, .match-top-refresh, .match-top-follow {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 1px solid var(--color-border-strong);
+  background: transparent; color: var(--color-text);
+  padding: 10px 14px;
+  font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em;
+  cursor: pointer; white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.match-top-share:hover, .match-top-refresh:hover { border-color: var(--color-accent-light); color: var(--color-accent-light); }
+/* Mobile: só o Atualizar (ícone) no topo; Compartilhar e Acompanhar
+   vivem na StickyActionBar. O rótulo dos botões só aparece no desktop. */
+.match-top-share, .match-top-follow { display: none; }
+.match-top-btn-label { display: none; }
+.match-top-refresh { padding: 10px; }
+.match-top-follow { background: var(--color-accent); border-color: var(--color-accent); color: #fff; }
+.match-top-follow:hover { background: var(--color-accent-light); border-color: var(--color-accent-light); color: #fff; }
+.match-top-follow.following { background: var(--color-surface-blue); border-color: var(--color-accent); color: var(--color-accent-light); }
 .score-header-card {
   background: linear-gradient(180deg, var(--color-bg-deep) 0%, var(--color-bg) 100%);
   border: 1px solid rgba(122, 115, 255, 0.45);
   border-top: 4px solid var(--color-accent);
+  border-left: 3px solid var(--group-color, var(--color-accent));
   box-shadow: 0 20px 60px rgba(99, 91, 255, 0.16);
   padding: 24px 16px;
   text-align: center;
@@ -886,15 +913,16 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .score-header-card .match-minute { margin-top: 12px; }
 .score-header-teams {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center; gap: 12px;
   max-width: 720px; margin: 18px auto 0;
 }
 .score-header-team { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
 .score-header-team h2 {
   font-family: var(--font-display);
-  font-size: 15px; font-weight: 800; text-transform: uppercase;
+  font-size: 17px; font-weight: 800; text-transform: uppercase;
   margin: 0; line-height: 1.15; color: #fff;
+  overflow-wrap: anywhere;
 }
 .score-header-team small { font-size: 11px; color: var(--color-text-muted); }
 .score-header-score {
@@ -903,7 +931,6 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
   white-space: nowrap; color: #fff;
 }
 .score-header-vs { font-family: var(--font-mono); font-size: 28px; font-weight: 900; color: var(--color-text-secondary); }
-.score-header-refresh { position: absolute; top: 12px; right: 12px; }
 .score-header-compact {
   position: fixed; left: 0; right: 0; top: 56px; z-index: 25;
   display: flex; align-items: center; gap: 8px;
@@ -942,30 +969,59 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 }
 .match-segments button:hover { border-color: var(--color-accent-light); color: #fff; }
 
-.match-columns { display: grid; gap: 24px; margin-top: 20px; grid-template-columns: minmax(0, 1fr); }
-.match-columns > * { min-width: 0; }
-/* 156px = segmentos mobile grudados (97px + ~51px de altura) + folga;
-   no desktop fica acima do rail (top 112px). */
+/* Grade de 4 faixas do match center (sem rail): herói (12) →
+   Lances (7) + Estatísticas (5) → Escalações (12) → Sobre (4) +
+   Rodada (8). Sem rail sticky, não há coluna que fique vazia nem
+   bugs de sobreposição do rail. */
+.match-grid { display: grid; gap: 28px; margin-top: 20px; }
+.match-grid > * { min-width: 0; }
+.match-band { display: grid; gap: 28px; min-width: 0; }
+.match-band > * { min-width: 0; }
+/* 156px = segmentos mobile grudados (97px + ~51px de altura) + folga. */
 .match-section { scroll-margin-top: 156px; margin-bottom: 28px; }
+.match-grid > .match-section, .match-band > .match-section { margin-bottom: 0; }
 .match-updated { font-size: 11px; color: var(--color-text-muted); margin-top: 14px; }
+/* Sobre o jogo — coluna de campos (Twenty): no mobile o rótulo fica
+   acima do valor; no desktop, rótulo à esquerda e valor à direita. */
 .match-context dl { margin: 0; }
 .match-context dl div {
-  display: flex; justify-content: space-between; gap: 12px;
+  display: block;
   padding: 10px 0; border-bottom: 1px solid var(--color-border);
   font-size: 13px;
 }
 .match-context dt { color: var(--color-text-muted); }
-.match-context dd { margin: 0; font-weight: 700; text-align: right; }
+.match-context dd { margin: 2px 0 0; font-weight: 700; }
 .match-context-note { font-size: 12px; color: var(--color-text-muted); margin-top: 12px; }
-.match-round { margin-top: 8px; }
 .match-follow-msg { font-size: 12px; color: var(--color-text-muted); text-align: center; margin: 12px 0 0; padding-bottom: 8px; }
 
-/* Timeline de eventos da partida (trilho de minuto). */
+/* Faixa de filtros por tipo de lance (Checkly): chips roláveis com
+   bolinha colorida por tipo + contagem; o ativo tem fundo de acento. */
+.match-event-filter {
+  display: flex; gap: 8px; overflow-x: auto;
+  padding: 4px 0 14px;
+  scrollbar-width: none;
+}
+.match-event-filter::-webkit-scrollbar { display: none; }
+.match-event-filter-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 11px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface-blue);
+  font-size: 11px; font-weight: 700; color: var(--color-text-secondary);
+  cursor: pointer; white-space: nowrap;
+}
+.match-event-filter-chip:hover { border-color: var(--color-accent-light); color: #fff; }
+.match-event-filter-chip.active { background: var(--color-accent); border-color: var(--color-accent); color: #fff; font-weight: 800; }
+.match-event-filter-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.match-event-filter-count { font-family: var(--font-mono); font-size: 11px; font-weight: 800; }
+
+/* Timeline de eventos da partida: trilho de 3px com nós sólidos. */
 .match-timeline-group-head {
   display: flex; align-items: center; gap: 8px;
   width: 100%; background: none; border: 0;
-  border-bottom: 1px solid var(--color-border);
-  padding: 12px 0;
+  border-bottom: 2px solid var(--color-border-strong);
+  padding: 14px 0;
   font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
   color: var(--color-text); cursor: pointer; text-align: left;
 }
@@ -974,8 +1030,10 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .match-timeline-group-score { margin-left: auto; color: var(--color-text-muted); font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .match-timeline-list { list-style: none; margin: 0; padding: 0; position: relative; }
 .match-timeline-list::before {
-  content: ""; position: absolute; left: 25px; top: 8px; bottom: 8px;
-  width: 1px; background: var(--color-border-strong);
+  /* Trilho de 3px alinhado com o centro da coluna de nós (52px de
+     minuto + 10px de gap + 15px = 77px; 76px + 3px de largura). */
+  content: ""; position: absolute; left: 76px; top: 8px; bottom: 8px;
+  width: 3px; background: color-mix(in srgb, #7A73FF 55%, transparent);
 }
 .match-timeline-item {
   display: grid;
@@ -985,9 +1043,41 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
   border-bottom: 1px solid var(--color-border);
   position: relative;
 }
-.match-timeline-item.goal { background: rgba(99, 91, 255, 0.08); border: 1px solid rgba(99, 91, 255, 0.3); padding: 12px 8px; }
+.match-timeline-item.goal {
+  background: rgba(99, 91, 255, 0.08);
+  border: 1px solid rgba(99, 91, 255, 0.3);
+  border-left: 3px solid #635BFF;
+  padding: 12px 8px;
+}
+.match-timeline-item.latest { box-shadow: 0 0 0 1px #7A73FF; border-radius: 4px; }
 .match-timeline-minute { font-family: var(--font-mono); font-size: 13px; font-weight: 800; color: var(--color-accent-label); }
-.match-timeline-icon { font-size: 16px; line-height: 1; text-align: center; position: relative; z-index: 1; background: var(--color-bg); border-radius: 50%; padding: 2px 0; }
+/* Nó sólido do trilho: 12px com borda de 2px na cor do tipo; o gol
+   tem 16px preenchido de acento com a bola em branco. */
+.match-timeline-node {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--color-surface-blue);
+  border: 2px solid #9ECBFF;
+  justify-self: center; margin-top: 3px;
+  position: relative; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; line-height: 1;
+  flex-shrink: 0;
+}
+.match-timeline-node.node-goal { width: 16px; height: 16px; background: #635BFF; border-color: #635BFF; margin-top: 1px; }
+.match-timeline-node.node-yellow { border-color: #F5C518; }
+.match-timeline-node.node-red { border-color: var(--color-live); }
+.match-timeline-node.node-sub { border-color: #8A8F98; }
+.match-timeline-node.node-other { border-color: #9ECBFF; }
+.match-timeline-latest {
+  display: inline-block; margin-top: 6px;
+  font-family: var(--font-mono); font-size: 10px; font-weight: 800;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: #7A73FF;
+  border: 1px solid rgba(122, 115, 255, 0.5);
+  border-radius: 999px;
+  padding: 2px 6px;
+}
+.match-timeline-empty-filter { font-size: 12px; color: var(--color-text-muted); margin: 12px 0; }
 .match-timeline-text strong { display: block; font-size: 14px; }
 .match-timeline-text small { display: block; color: var(--color-text-muted); font-size: 11px; margin-top: 3px; }
 .match-timeline-team { color: var(--color-text-muted); }
@@ -999,28 +1089,37 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
   padding: 4px 8px;
 }
 
-/* Donut de estatísticas. */
-.stats-donut-wrap { position: relative; width: 140px; margin: 0 auto; }
+/* Donut de estatísticas (168px) com seletor de métrica. */
+.stats-metric-selector { display: flex; width: 100%; margin-bottom: 16px; }
+.stats-metric-selector .segmented-btn { flex: 1; }
+.stats-donut-wrap { position: relative; width: 168px; margin: 0 auto; }
 .stats-donut-center {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.stats-donut-center b { font-size: 28px; font-weight: 900; line-height: 1; }
+.stats-donut-center b { font-size: 32px; font-weight: 900; line-height: 1; }
 .stats-donut-center small { font-size: 11px; color: var(--color-text-muted); margin-top: 2px; }
 .stats-donut-legend { display: flex; justify-content: center; gap: 16px; flex-wrap: wrap; font-size: 12px; margin-top: 10px; color: var(--color-text-secondary); }
 .stats-donut-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; }
+.stats-donut-legend span b { font-family: var(--font-mono); font-size: 13px; font-weight: 800; }
+.stats-donut-legend .stats-legend-winner { color: #fff; font-weight: 700; }
+.stats-donut-unavailable { font-size: 12px; color: var(--color-text-muted); margin: 12px 0; }
 .stats-bars { margin-top: 20px; }
 .stats-source { font-size: 11px; color: var(--color-text-muted); margin-top: 4px; }
 
 /* Escalações: 1 coluna por padrão (empilhadas). 2 colunas só quando o
-   rail for largo o bastante — ver a @container abaixo. Nunca duas
-   frações nuas: o min-content do card (nome longo + badge + padding)
-   estourava a fração e empurrava a página para fora (rolagem horizontal). */
+   container (a faixa de escalações, largura total) tem ≥ 640px — ver a
+   @container abaixo. Nunca duas frações nuas: o min-content do card
+   (nome longo + badge + padding) estourava a fração e empurrava a
+   página para fora (rolagem horizontal). */
+.match-lineups-band { container-type: inline-size; min-width: 0; }
 .lineup-toggle { margin-bottom: 12px; }
 .lineup-cards { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .lineup-cards .lineup-side { display: none; min-width: 0; }
-@container (min-width: 620px) {
+@container (min-width: 640px) {
   .lineup-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lineup-cards .lineup-side { display: block; }
+  .lineup-toggle { display: none; }
 }
 .lineup-cards.show-home .lineup-side.home { display: block; }
 .lineup-cards.show-away .lineup-side.away { display: block; }
@@ -1621,13 +1720,23 @@ form.team-add-row input {
     box-shadow: 0 0 8px var(--color-live);
   }
 
-  .match-columns { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: start; }
-  /* top 112px = topbar (64px) + barra compacta do placar (~41px) + folga:
-     com 88px o topo do rail deslizava para baixo da barra fixa e ficava coberto. */
-  .match-rail { position: sticky; top: 112px; display: grid; gap: 28px; min-width: 0; container-type: inline-size; }
-  .match-rail > * { min-width: 0; }
-  .lineup-cards .lineup-side { display: block; }
-  .lineup-toggle { display: none; }
+  /* Grade de 4 faixas do match center (desktop): Lances 7/5 e
+     Sobre 4/8; Escalações já é largura total por desenho. */
+  .match-band-events-stats { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: start; }
+  .match-band-context-round { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 32px; align-items: start; }
+  /* Sobre o jogo no desktop: rótulo à esquerda, valor à direita. */
+  .match-context dl div { display: flex; justify-content: space-between; gap: 12px; }
+  .match-context dd { margin: 0; text-align: right; }
+  /* Sem outros jogos, Sobre estica para 12 colunas e os 4 campos
+     viram 4 colunas lado a lado (rótulo acima, valor abaixo). */
+  .match-context-wide dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .match-context-wide dl div { display: block; }
+  .match-context-wide dd { margin-top: 2px; text-align: left; }
+  /* Topo da página no desktop: Compartilhar + Atualizar +
+     Acompanhar com rótulo, à direita do Voltar. */
+  .match-top-share, .match-top-follow { display: inline-flex; }
+  .match-top-btn-label { display: inline; }
+  .match-top-refresh { padding: 10px 14px; }
 
   .news-layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
   .news-rail { display: block; position: sticky; top: 88px; }

@@ -1,24 +1,21 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw, Trophy } from 'lucide-react';
+import type { CSSProperties } from 'react';
+import { Trophy } from 'lucide-react';
 import type { Match } from '../types';
 import { isLive, isScheduled, score, statusLabel } from '../lib/format';
-import { TeamLogo } from './ui';
+import { TeamLogo, competitionColor } from './ui';
 
 /**
- * Placar do match center que colapsa para barra fina fixa ao rolar:
- * ao entrar, cartão navy com competição/rodada, minuto em destaque,
+ * Placar-herói do match center que colapsa para barra fina fixa ao
+ * rolar: ao entrar, cartão navy com competição/rodada, minuto em pill,
  * escudos grandes e placar até 64px; ao rolar, barra fina fixa com
  * times abreviados + placar + minuto sob a top bar.
+ *
+ * O botão refresh do cartão saiu (§2 da especificação): o topo da
+ * página e a StickyActionBar já têm Atualizar — três botões de
+ * refresh na mesma página era ruído.
  */
-export default function ScoreHeader({
-  match,
-  onRefresh,
-  refreshing,
-}: {
-  match: Match;
-  onRefresh: () => void;
-  refreshing: boolean;
-}) {
+export default function ScoreHeader({ match }: { match: Match }) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -43,7 +40,11 @@ export default function ScoreHeader({
 
   return (
     <div className="score-header">
-      <section className="score-header-card" aria-label="Placar da partida">
+      <section
+        className="score-header-card"
+        aria-label="Placar da partida"
+        style={{ '--group-color': competitionColor(match.tournament?.name || 'Futebol') } as CSSProperties}
+      >
         <span className="score-header-tournament">
           <Trophy size={13} /> {match.tournament?.name || 'Futebol'}
           {match.round ? ` · ${match.round}` : ''}
@@ -69,14 +70,6 @@ export default function ScoreHeader({
             <small>Visitante</small>
           </div>
         </div>
-        <button
-          className="icon-button score-header-refresh"
-          aria-label="Atualizar placar"
-          onClick={onRefresh}
-          type="button"
-        >
-          <RefreshCw size={15} style={refreshing ? { animation: 'spin 1s linear infinite' } : undefined} />
-        </button>
       </section>
 
       <div className={`score-header-compact ${collapsed ? 'visible' : ''}`} aria-hidden={!collapsed}>
