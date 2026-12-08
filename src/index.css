@@ -1811,6 +1811,8 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 
 /* ================= CALENDÁRIO ================= */
 .calendar-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
+.calendar-month-title { font-family: var(--font-display); font-size: 24px; font-weight: 800; margin: 0 0 4px; }
+.calendar-loading { font-size: 13px; color: var(--color-text-muted); margin: 0 0 12px; }
 .calendar-strip-bar {
   position: sticky; top: 56px; z-index: 15;
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;

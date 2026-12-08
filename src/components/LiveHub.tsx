@@ -5,7 +5,7 @@ import { getCalendar } from '../lib/api';
 import { mergeCalendarMap } from '../lib/calendar';
 import { dayCounts, mergeMatches } from '../lib/counts';
 import { isLive, shiftDate, todayStr } from '../lib/format';
-import { groupByTournament } from '../lib/match';
+import { groupByTournament, tournamentKey } from '../lib/match';
 import { weekWindow } from '../lib/dateNav';
 import { loadFollowedTeams } from '../lib/push';
 import { Empty } from './ui';
@@ -117,8 +117,8 @@ export default function LiveHub({
   const totalsByTournament = useMemo(() => {
     const map = new Map<string, number>();
     for (const m of merged) {
-      const name = m.tournament?.name || 'Outras';
-      map.set(name, (map.get(name) ?? 0) + 1);
+      const key = tournamentKey(m);
+      map.set(key, (map.get(key) ?? 0) + 1);
     }
     return map;
   }, [merged]);
@@ -237,11 +237,11 @@ export default function LiveHub({
         <div className="live-hub-groups">
           {groups.map((g) => (
             <MatchGroup
-              key={g.name}
+              key={g.key}
               name={g.name}
               country={g.country}
               matches={g.matches}
-              total={totalsByTournament.get(g.name)}
+              total={totalsByTournament.get(g.key)}
               pageSize={10}
               defaultOpen={g.matches.some(isLive)}
             >

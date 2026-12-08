@@ -5,7 +5,7 @@ import { getCalendar, getMatchIncidents } from '../lib/api';
 import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
 import { dayCounts, mergeMatches } from '../lib/counts';
 import { isFinished, isLive, isScheduled, shiftDate, todayStr, updatedAgoLabel } from '../lib/format';
-import { groupByTournament } from '../lib/match';
+import { groupByTournament, tournamentKey } from '../lib/match';
 import { weekWindow } from '../lib/dateNav';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
 import { Empty, SkeletonRow } from '../components/ui';
@@ -421,11 +421,11 @@ export default function LiveMatchesView({
         ) : (
           grouped.map((g) => (
             <MatchGroup
-              key={g.name}
+              key={g.key}
               name={g.name}
               country={g.country}
               matches={g.matches}
-              total={merged.filter((m) => (m.tournament?.name || 'Outras') === g.name).length}
+              total={merged.filter((m) => tournamentKey(m) === g.key).length}
               pageSize={10}
               defaultOpen={g.matches.some(isLive)}
             >

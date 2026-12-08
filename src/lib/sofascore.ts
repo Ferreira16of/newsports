@@ -16,6 +16,15 @@ import { isFinished, isLive } from './format';
  *   a página nunca quebra por causa do Sofascore.
  * - Mapeamento ESPN → Sofascore por IDs: nomes normalizados dos dois
  *   times + startTimestamp + torneio. NUNCA busca por nome sozinha.
+ *   O caminho para jogos fora do ao vivo é `scheduled-tournaments/
+ *   <data>/page/<n>` (lista os torneios do dia, com o id do
+ *   uniqueTournament) → `unique-tournament/<id>/scheduled-events/
+ *   <data>`. O path antigo `/sport/football/scheduled-events/<data>`
+ *   NÃO existe: 404 no crawler em 2026-12-08 e 2026-12-09, e por isso
+ *   todo jogo encerrado caía em null (só o ao vivo mapeava, via
+ *   events/live). Verificado via crawler 2026-12-08 20:44 UTC: o
+ *   scheduled-events do UCL (id 7) traz o Viking x Feyenoord
+ *   encerrado (id 16939023, 3-2) como primeiro evento.
  * - Nada aqui é importado pelo servidor (ele não pode chamar o
  *   Sofascore). Os parsers do servidor vivem em server/provider.ts
  *   com os mesmos acertos (§11.4).
@@ -219,8 +228,12 @@ function dateStrOf(tsMs: number, utc: boolean): string {
 /**
  * Resolve o event id Sofascore de um jogo. Id numérico já é Sofascore
  * (retorna direto). Id `espn-*`: busca a lista live (se o jogo está ao
- * vivo) e `scheduled-events/<data>` no navegador e casa por times +
- * timestamp + torneio. Retorna null quando não casa — sem adivinhação.
+ * vivo) e, para qualquer estado, a lista do dia do torneio
+ * (`scheduled-tournaments` → `unique-tournament/.../scheduled-events`)
+ * no navegador e casa por times + timestamp + torneio. O torneio é
+ * só um filtro para escolher qual lista buscar — o casamento final
+ * continua sendo `eventMatches` (times + timestamp + torneio).
+ * Retorna null quando não casa — sem adivinhação.
  */
 export async function resolveSofascoreEventId(match: Match): Promise<number | null> {
   const rawId = String(match.id ?? '');
@@ -231,27 +244,86 @@ export async function resolveSofascoreEventId(match: Match): Promise<number | nu
 
   const startMs = toSeconds(match.startTimestamp) * 1000;
   const dates = Array.from(new Set([dateStrOf(startMs, true), dateStrOf(startMs, false)]));
-  const paths = [
-    ...(isLive(match) ? ['/sport/football/events/live'] : []),
-    ...dates.map((d) => `/sport/football/scheduled-events/${d}`),
-  ];
-  const lists = await Promise.all(paths.map((p) => sofaFetch(p)));
-  for (const [idx, list] of lists.entries()) {
-    const found = findEventId(list, match);
+
+  // 1) Ao vivo: a lista live contém o jogo.
+  if (isLive(match)) {
+    const found = findEventId(await sofaFetch('/sport/football/events/live'), match);
     if (found) {
       writeMapCache(cacheKey, found);
-      // Diagnóstico (console, sem poluir a UI): mapeamento resolvido.
-      console.info('[sofascore] mapeamento ok', { match: rawId, eventId: found, via: paths[idx] });
+      console.info('[sofascore] mapeamento ok', { match: rawId, eventId: found, via: '/sport/football/events/live' });
+      return found;
+    }
+  }
+
+  // 2) Encerrado/agendado (e ao vivo que a lista live não trouxe):
+  //    o path antigo `/sport/football/scheduled-events/<data>` NÃO
+  //    existe (404 no crawler em 2026-12-08 e 2026-12-09). O caminho
+  //    real é em dois passos: acha o uniqueTournament do dia pelo
+  //    nome e busca os eventos dele na data.
+  for (const date of dates) {
+    const uniqueId = await resolveUniqueTournamentId(date, match.tournament?.name ?? '');
+    if (!uniqueId) continue;
+    const path = `/unique-tournament/${uniqueId}/scheduled-events/${date}`;
+    const found = findEventId(await sofaFetch(path), match);
+    if (found) {
+      writeMapCache(cacheKey, found);
+      console.info('[sofascore] mapeamento ok', { match: rawId, eventId: found, via: path });
       return found;
     }
   }
   writeMapCache(cacheKey, null);
-  // Diagnóstico: o que foi tentado e quantos eventos cada lista trouxe.
-  console.info('[sofascore] mapeamento falhou', {
-    match: rawId,
-    tentado: paths,
-    eventosPorLista: lists.map((l) => (Array.isArray((l as { events?: unknown })?.events) ? ((l as { events: unknown[] }).events.length) : null)),
-  });
+  // Diagnóstico: o que foi tentado (sem o volume de cada lista — o
+  // path em dois passos já diz onde parou).
+  console.info('[sofascore] mapeamento falhou', { match: rawId, datas: dates, torneio: match.tournament?.name ?? '' });
+  return null;
+}
+
+/**
+ * `scheduled-tournaments/<data>/page/<n>`: lista os torneios com
+ * jogos na data, cada um com `uniqueTournament.{id, name}`. Devolve
+ * as entradas e se há próxima página (a lista é paginada por
+ * prioridade — a UCL vem na página 1, ligas menores depois).
+ */
+export function parseScheduledTournaments(data: unknown): {
+  entries: Array<{ id: number; name: string }>;
+  hasNextPage: boolean;
+} {
+  const d = data as { scheduled?: unknown; hasNextPage?: unknown } | null;
+  const list = Array.isArray(d?.scheduled) ? d.scheduled : [];
+  const entries: Array<{ id: number; name: string }> = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const ut = (r.uniqueTournament ?? {}) as Record<string, unknown>;
+    const t = (r.tournament ?? {}) as Record<string, unknown>;
+    const id = Number(ut.id ?? 0);
+    const name = String(ut.name ?? t.name ?? '').trim();
+    if (Number.isFinite(id) && id > 0 && name) entries.push({ id, name });
+  }
+  return { entries, hasNextPage: d?.hasNextPage === true };
+}
+
+/** Páginas de scheduled-tournaments consultadas no máximo (evita loop longo). */
+const SCHEDULED_TOURNAMENT_PAGES_MAX = 5;
+
+/**
+ * Acha o id do uniqueTournament Sofascore pelo nome do torneio ESPN
+ * (igualdade normalizada), varrendo as páginas do dia. Null quando o
+ * torneio não aparece no dia — o mapeamento do jogo então falha
+ * (null) sem adivinhar. O nome aqui é só filtro de lista: o casamento
+ * do jogo continua sendo `eventMatches`.
+ */
+export async function resolveUniqueTournamentId(date: string, tournamentName: string): Promise<number | null> {
+  const wanted = normalizeTournament(tournamentName);
+  if (!wanted) return null;
+  for (let page = 1; page <= SCHEDULED_TOURNAMENT_PAGES_MAX; page += 1) {
+    const data = await sofaFetch(`/sport/football/scheduled-tournaments/${date}/page/${page}`);
+    if (!data) return null;
+    const { entries, hasNextPage } = parseScheduledTournaments(data);
+    const hit = entries.find((e) => normalizeTournament(e.name) === wanted);
+    if (hit) return hit.id;
+    if (!hasNextPage) return null;
+  }
   return null;
 }
 
@@ -346,6 +418,56 @@ export function parseSofaStatistics(data: unknown): { groups: SofaStatGroup[]; f
     seen += 1;
   }
   return { groups, flat: seen > 0 ? flat : null };
+}
+
+/**
+ * Cartões por grupo a partir dos stats ESPN — o plano B quando o
+ * Sofascore não resolve (ou ainda não resolveu). Agrupa o `MatchStats`
+ * que o servidor já serve (`parseEspnStatistics`, 9 campos reais do
+ * boxscore do summary) nas categorias do Sofascore, com os mesmos
+ * nomes em inglês para o `MatchStatsGroups` traduzir.
+ *
+ * Ausências honestas (nunca 0 inventado):
+ * - bigChances/xG: a ESPN não tem — os itens nem existem aqui.
+ * - Goleiro: `saves` existe no boxscore bruto, mas o servidor não o
+ *   repassa no `MatchStats` — sem dado no cliente, sem grupo.
+ * - Duelos: a ESPN não traz duelos no boxscore — sem grupo.
+ * - Impedimentos: idem (`offsides` fica no boxscore, fora do
+ *   `MatchStats`). Goleiro/Duelos/impedimentos dependem de o servidor
+ *   passar a repassar esses campos (fora deste worker: provider.ts).
+ */
+export function espnStatsToGroups(stats: MatchStats | null): SofaStatGroup[] {
+  if (!stats) return [];
+  const item = (name: string, pair: [number, number]): SofaStatItem => ({ name, home: pair[0], away: pair[1] });
+  const groups: SofaStatGroup[] = [];
+  const push = (groupName: string, items: SofaStatItem[]) => {
+    if (items.length > 0) groups.push({ groupName, items });
+  };
+  push('Match overview', [
+    item('Ball possession', stats.possession),
+    item('Total shots', stats.shotsTotal),
+    item('Shots on target', stats.shotsOnTarget),
+    item('Corner kicks', stats.corners),
+    item('Fouls', stats.fouls),
+  ]);
+  push('Shots', [
+    item('Total shots', stats.shotsTotal),
+    item('Shots on target', stats.shotsOnTarget),
+  ]);
+  push('Attack', [
+    item('Corner kicks', stats.corners),
+    item('Fouls', stats.fouls),
+  ]);
+  push('Passes', [
+    item('Passes', stats.passes),
+    item('Accurate passes', stats.passAccuracy),
+  ]);
+  push('Defending', [
+    item('Fouls', stats.fouls),
+    item('Yellow cards', stats.yellowCards),
+    item('Red cards', stats.redCards),
+  ]);
+  return groups;
 }
 
 /**

@@ -1035,3 +1035,138 @@ ESPN → Sofascore → iniciais), incidents (cartões/subs em tempo
 real) e H2H tentado — cada endpoint com fallback próprio (ESPN ou
 "indisponível"). Momentum e shotmap/attack map continuam fora: sem
 endpoint confirmado na investigação.
+
+## 10. Rodada de correções + home limpa (2026-12-08)
+
+Verificação visual (17h18–17h20, 1920px) do commit `161a7a03` achou
+falhas; o Anthony pediu o redesign da home de novo ("CHEIA DE COISA
+E MUITO BAGUNÇADA") antes do veredito. Commit `bb732eab` (36
+alterados/adicionados, 2 deletados), testes 375/375, lint limpo,
+build OK, produção verificada por curl (bundle `index-DxFJl_Xl.js`,
+7 rotas 200, SW v4).
+
+- **Gol fantasma (item 1, grave):** registro transitório da ESPN
+  gravado em `match_events` e nunca reconciliado — a ESPN chegou a
+  3-3 ao vivo e se corrigiu; o Sofascore nunca teve gol do Diarra
+  (só `varDecision` 90'+6 `goalAwarded`, sem gol). Correção:
+  `reconcileGoalsWithScore`, `parseEspnClock` (prefere o
+  `displayValue`), `parseEspnSubstitutions` (9 subs dos rosters),
+  `dedupeIncidents` com `playerIn`, placar por período dos gols
+  reais ("1º TEMPO · 2 x 1"), herói com sobrenomes. Produção: 14
+  lances (5 gols + 9 subs), fantasma ausente. Limpeza histórica
+  (`espn-detail-5-5400` + notificação `GOAL 3 x 3`) pendente de
+  decisão — o código já neutraliza na leitura.
+- **Enriquecimento Sofascore (item 5):** bug real no mapeamento —
+  `teamMatches` exigia igualdade exata e a API traz `shortName:
+  "FEY"` contra "Feyenoord" do Sofascore → `null` sempre (0 grupos,
+  0 H2H, 0 fotos). Corrigido com `teamNamesCompatible` (prefixo com
+  fronteira de palavra) + `mergeIncidents` ±1' só entre fontes +
+  log diagnóstico `[sofascore]` no console. H2H: ausência correta
+  (`/h2h/events` 404 via crawler; path certo desconhecido).
+  `scheduled-events` 404 no crawler — se falhar no navegador real,
+  jogos encerrados não mapeiam (só ao vivo, via `events/live`).
+- **Fotos (item 6):** falta real na ESPN, não bug — Viking 23/23
+  dão 404, Feyenoord 22/23 dão 200 (só Nacho Ferri 404). Fotos
+  Sofascore entram como 2ª tentativa da cadeia (ESPN → Sofascore →
+  iniciais); bytes não verificáveis da VM (403).
+- **Home limpa (item 0):** removidos `FeaturedStrip`, `WeekList`/
+  "Sua semana", "Hoje em números" da home e "A rodada segue" — todos
+  duplicavam informação do hub/DateNav/pílulas. Home: saudação →
+  hub → círculos → feed; rail só Plantão + Fixadas. Bundle de
+  produção com 0 ocorrências de `featured-strip`.
+- **Agrupamento por liga (item 2):** todos os modos renderizam
+  `MatchGroup` com "mostrados/total".
+- **Contagens (item 4):** "100 jogos" era teto REAL da ESPN (sem
+  `limit`, máx. 100 eventos) — corrigido com `limit=500` (05/12 =
+  173, 06/12 = 112, 08/12 = 57). 57 vs 49 era duplicação por
+  colisão de ids (ESPN vs Sofascore) — `src/lib/counts.ts` com
+  `mergeMatches()` por identidade. Pílulas mostram "—" sem dado;
+  "Ao vivo agora" igual em todas as páginas.
+- **Layout (item 7):** faixa vazia de ~250px (layouts à esquerda
+  ≥1600px); logo do /entrar (`BrandLogo.tsx` — navy no claro);
+  "Dezembro De 2026" (`formatMonthYear()`); encerrado/agendado diz
+  "sem atualização automática" e o polling de 15s só roda ao vivo.
+  Rodada "—"/Local "Não informado" mantidos (falta de dado real).
+- **Mobile 390px (item 8):** NÃO verificado — Chromium da VM
+  bloqueado pela política Hatch WebGL (CDP e chrome-headless-shell
+  tentados). Revisão de CSS feita; teste fica no celular do Anthony.
+- **Pendente:** verificação visual no navegador (1366px + 390px) —
+  home limpa, grupos por liga, cartões de stats, fotos do Viking,
+  herói sem corte, logo no claro, logs `[sofascore]` no console;
+  limpeza histórica; path do H2H; teste no celular do Anthony.
+
+## 11. Rodada 2 de correções do redesign Sofascore (2026-12-08)
+
+Segunda rodada de correções do redesign Sofascore (commit `bb732eab` →
+novo commit da rodada 2, ver GOAL.md). Testes 406/406 (eram 375; +31
+novos), lint limpo, build OK, produção verificada por curl (bundle
+novo, 7+ rotas 200, SW v4). Esta rodada finalmente inclui a §10
+acima, escrita na rodada 1 mas só pushada agora.
+
+- **Item 1 — nomes de liga reais (o "Futebol" morreu):** o scoreboard
+  ESPN não traz o nome da liga na lista — o array `leagues` do topo é
+  `[{ calendar: [] }]` (inútil) e `competitions[0].league` não existe
+  por evento; só o `uid` traz o id (`s:600~l:775~e:401915290` → liga
+  775) e, em 11/13 ligas do dia, os links trazem o slug
+  (`.../league/uefa.champions`). O nome real vive em duas fontes
+  verificadas: a core API ESPN por slug
+  (`sports.core.api.espn.com/v2/sports/soccer/leagues/<slug>` →
+  `{ id, name }`; verificado: `uefa.champions` → 775 / "UEFA
+  Champions League", `col.1` → 650 / "Colombian Primera A", `per.1`
+  → 670 / "Peruvian Liga 1") e o summary (`header.league.name`,
+  verificado para a liga 650). `resolveLeagueNames()` em
+  `server/provider.ts`: 1 fetch por liga DESCONHECIDA (nunca por
+  jogo), cache de 24 h em memória, fallback summary quando não há
+  slug; se tudo falhar, o nome vira `Liga <id>` — o identificador
+  real, nunca um nome inventado — e os grupos continuam separados
+  por liga, nunca colapsam num "Futebol" só. Fixture real em
+  `server/fixtures/espn-scoreboard-20261208.json`. Produção local:
+  `/api/calendar?date=2026-12-08` com 57 jogos e 13 ligas distintas
+  com nomes reais, zero "Futebol".
+- **Item 2 — agrupamento por liga em "Todos":** `groupByTournament()` /
+  `tournamentKey()` em `src/lib/match.ts` — a chave do grupo é o id
+  da liga, nunca só o nome (dois nomes iguais não colapsam). Todos os
+  modos do hub renderizam `MatchGroup` com "mostrados/total".
+- **Item 3 — mapeamento de jogos ENCERRADOS:** o path antigo
+  `/sport/football/scheduled-events/<data>` é 404 — todo jogo
+  encerrado caía em `null` (só o ao vivo mapeava, via `events/live`).
+  Path novo: `scheduled-tournaments` → resolve o id do torneio
+  único (`resolveUniqueTournamentId`, por nome normalizado) →
+  `/unique-tournament/<id>/scheduled-events/<data>`. Verificado: o
+  `scheduled-events` do UCL (id 7) traz o Viking x Feyenoord
+  encerrado (id 16939023, 3-2) como primeiro evento. Com o
+  mapeamento, o enriquecimento anexa o `sofaId` aos titulares do
+  Viking e a cadeia de fotos ESPN → Sofascore → iniciais passa a
+  valer também para encerrados.
+- **Cartões de stats ESPN por grupo:** sem Sofascore, o
+  detalhe mostrava só donut + barras com os 9 campos planos do
+  summary. `espnStatsToGroups()` em `src/lib/sofascore.ts` agrupa os
+  9 campos reais em 5 categorias (Finalizações, Posse, Passes,
+  Duelos, Defesa/Goleiro conforme o dado) — "Grandes chances"/xG
+  ausentes nem aparecem (nunca viram 0). `MatchDetailView` usa
+  `sofa.groups` quando há Sofascore, senão os grupos ESPN.
+- **Item 4 — rótulo honesto do "Ao vivo":** `TodayNumbers` rotulava
+  a contagem dos times seguidos como "Ao vivo agora" (lia-se como
+  contagem global). Agora: "Ao vivo dos seus times".
+- **Item 5 (calendário) — pílulas sem 0 mentiroso:** `CalendarView`
+  mostra "—" no carregamento (`countsUnknown` + `pillCount`, com
+  "Carregando…") em vez de 0 literal; os blocos vazios gigantes de
+  180px no carregamento foram removidos.
+- **Item 6 — título do mês:** o calendário tem título com
+  `formatMonthYear()` ("Dezembro de 2026", `.calendar-month-title`).
+- **Item 7 — Plantão sem duplicar o feed:** `selectPlantaoNotes()` em
+  `src/lib/home.ts` deduplica as notas do Plantão contra o feed; a
+  home renderiza `plantaoNotes.slice(0, 3)`.
+- **Atenção ao deploy:** o resolvedor de ligas faz 1 fetch por liga
+  desconhecida na core API ESPN no primeiro `calendar()`/`live()` do
+  dia; se a core API estiver bloqueada no egress da Vercel, o
+  fallback é o summary — conferir no deploy se os nomes chegam em
+  produção como chegaram no local; se vier "Liga <id>", é pendência
+  (não inventar nome).
+- **Pendente:** verificação visual no navegador (1366px + 390px) —
+  grupos por liga com nomes reais, cartões de stats ESPN, fotos do
+  Viking em jogo encerrado, pílulas do calendário, título do mês,
+  Plantão deduplicado, logs `[sofascore]` no console; limpeza
+  histórica (match_events + notificação `GOAL 3 x 3`); path do H2H;
+  teste no celular do Anthony; teste 12 (push real) continua
+  parcial — pré-existente.

@@ -44,7 +44,7 @@ export default function DayListRow({
         ) : (
           grouped.map((g) => (
             <MatchGroup
-              key={g.name}
+              key={g.key}
               name={g.name}
               country={g.country}
               matches={g.matches}

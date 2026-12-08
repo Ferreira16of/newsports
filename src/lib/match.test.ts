@@ -140,10 +140,10 @@ describe('canShowPitch', () => {
 });
 
 describe('countByStatus / groupByTournament', () => {
-  const mkMatch = (id: string, status: Match['status'], tournament = 'Brasileirão'): Match => ({
+  const mkMatch = (id: string, status: Match['status'], tournament = 'Brasileirão', tournamentId = tournament): Match => ({
     id,
     externalId: id,
-    tournament: { id: '1', name: tournament, country: 'Brasil' },
+    tournament: { id: tournamentId, name: tournament, country: 'Brasil' },
     status,
     statusText: status,
     startTimestamp: 1796751900,
@@ -173,6 +173,29 @@ describe('countByStatus / groupByTournament', () => {
     assert.equal(groups[0].name, 'Brasileirão');
     assert.equal(groups[0].matches.length, 2);
     assert.equal(groups[1].name, 'Champions League');
+  });
+
+  it('item 1: mesmo nome de fallback, ids de liga diferentes NÃO colapsam num grupo só', () => {
+    // Caso real do scoreboard ESPN: sem o resolvedor, todas as ligas
+    // caíam no nome 'Futebol' e "Todos" mostrava um único grupo
+    // "FUTEBOL 10/57" misturando Dempo, Athletic e Benevento.
+    const groups = groupByTournament([
+      mkMatch('1', 'finished', 'Futebol', '775'),
+      mkMatch('2', 'finished', 'Futebol', '650'),
+      mkMatch('3', 'finished', 'Futebol', '775'),
+    ]);
+    assert.equal(groups.length, 2);
+    assert.equal(groups.find((g) => g.key === 'id:775')?.matches.length, 2);
+    assert.equal(groups.find((g) => g.key === 'id:650')?.matches.length, 1);
+  });
+
+  it('item 1: sem id de liga, o nome continua sendo a chave (não quebra ligas sem id)', () => {
+    const noId = (id: string, tournament: string): Match => ({
+      ...mkMatch(id, 'finished', tournament),
+      tournament: { id: '', name: tournament },
+    });
+    const groups = groupByTournament([noId('1', 'Brasileirão'), noId('2', 'Champions League')]);
+    assert.equal(groups.length, 2);
   });
 });
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Match } from '../types';
 import { getCalendar } from '../lib/api';
 import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
-import { isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
+import { formatMonthYear, isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
 import { weekWindow } from '../lib/dateNav';
 import { loadFollowedTeams } from '../lib/push';
 import { Empty } from '../components/ui';
@@ -116,6 +116,21 @@ export default function CalendarView() {
     };
   }, [windowDates, days]);
 
+  // Item 5: mesmo estado de carregamento da home (LiveHub): enquanto
+  // não há dado nenhum, as pílulas mostram "—", nunca 0 literal — 0 é
+  // dado real (dia confirmado vazio), não estado inicial. Com dado
+  // antigo em mãos (troca de semana), as contagens reais continuam.
+  const countsUnknown = loading && Object.keys(days).length === 0;
+  const pillCount = (n: number) => (countsUnknown ? '—' : n);
+
+  // Item 6: título do mês da âncora ("Dezembro de 2026") — o mês só
+  // aparecia como "DEZ." nos marcadores de dia. formatMonthYear já
+  // capitaliza só a inicial ("Dezembro de 2026", nunca "Dezembro De").
+  const monthTitle = useMemo(() => {
+    const [year, month] = anchor.split('-').map(Number);
+    return formatMonthYear(year, month - 1);
+  }, [anchor]);
+
   const filterMatch = (m: Match) => {
     if (statusFilter === 'LIVE') return isLive(m);
     if (statusFilter === 'FINISHED') return isFinished(m);
@@ -132,6 +147,9 @@ export default function CalendarView() {
   return (
     <div className="calendar-layout">
       <div className="calendar-main">
+        {/* Título do mês (item 6): "Dezembro de 2026". */}
+        <h1 className="calendar-month-title">{monthTitle}</h1>
+
         {/* DateNav unificada (a mesma da home e do /ao-vivo). */}
         <DateNav
           selected={anchor}
@@ -157,18 +175,23 @@ export default function CalendarView() {
         {/* Segmented de status com contagens. */}
         <div className="segmented calendar-status" role="group" aria-label="Filtrar por status">
           <button type="button" className={`segmented-btn ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')}>
-            Todos ({counts.all})
+            Todos ({pillCount(counts.all)})
           </button>
           <button type="button" className={`segmented-btn ${statusFilter === 'LIVE' ? 'active' : ''}`} onClick={() => setStatusFilter('LIVE')}>
-            Ao vivo ({counts.live})
+            Ao vivo ({pillCount(counts.live)})
           </button>
           <button type="button" className={`segmented-btn ${statusFilter === 'FINISHED' ? 'active' : ''}`} onClick={() => setStatusFilter('FINISHED')}>
-            Finalizados ({counts.finished})
+            Finalizados ({pillCount(counts.finished)})
           </button>
           <button type="button" className={`segmented-btn ${statusFilter === 'SCHEDULED' ? 'active' : ''}`} onClick={() => setStatusFilter('SCHEDULED')}>
-            Agendados ({counts.scheduled})
+            Agendados ({pillCount(counts.scheduled)})
           </button>
         </div>
+        {countsUnknown && (
+          <p className="calendar-loading" role="status">
+            Carregando…
+          </p>
+        )}
 
         {error && (
           <p className="inline-alert" role="status">
@@ -191,9 +214,10 @@ export default function CalendarView() {
         </button>
 
         {loading ? (
-          <div style={{ display: 'grid', gap: 18 }}>
-            <div className="skeleton" style={{ height: 180 }} />
-            <div className="skeleton" style={{ height: 180 }} />
+          <div style={{ display: 'grid', gap: 8 }}>
+            <div className="skeleton" style={{ height: 62 }} />
+            <div className="skeleton" style={{ height: 62 }} />
+            <div className="skeleton" style={{ height: 62 }} />
           </div>
         ) : counts.all === 0 && failedDates.length === windowDates.length ? (
           <Empty

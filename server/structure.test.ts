@@ -190,6 +190,43 @@ describe('App.tsx não tem mais masthead/topline/live-strip', () => {
   });
 });
 
+describe('rodada 2 — rótulos e estados de carregamento honestos (itens 4–7)', () => {
+  it('item 4: TodayNumbers rotula o ao vivo como "dos seus times", nunca "Ao vivo agora" genérico', () => {
+    const code = src('src/components/TodayNumbers.tsx');
+    assert.ok(code.includes("label: 'Ao vivo dos seus times'"), 'TodayNumbers perdeu o rótulo preciso');
+    assert.ok(!code.includes("label: 'Ao vivo agora'"), 'TodayNumbers voltou ao rótulo genérico que lia-se como contagem global');
+  });
+  it('item 5: pílulas do calendário mostram "—" no carregamento, nunca 0 literal', () => {
+    const code = src('src/views/CalendarView.tsx');
+    assert.ok(code.includes('countsUnknown'), 'CalendarView perdeu o estado countsUnknown');
+    assert.ok(code.includes('pillCount(counts.all)'), 'pílula Todos não usa pillCount');
+    assert.ok(code.includes('pillCount(counts.live)'), 'pílula Ao vivo não usa pillCount');
+    assert.ok(code.includes('pillCount(counts.finished)'), 'pílula Finalizados não usa pillCount');
+    assert.ok(code.includes('pillCount(counts.scheduled)'), 'pílula Agendados não usa pillCount');
+    assert.ok(code.includes('Carregando…'), 'CalendarView não mostra "Carregando…" enquanto carrega');
+    assert.ok(!code.includes('Todos ({counts.all})'), 'pílula Todos ainda mostra o 0 literal no carregamento');
+    assert.ok(!code.includes('height: 180'), 'CalendarView ainda usa os blocos vazios gigantes de 180px no carregamento');
+  });
+  it('item 6: calendário tem título de mês com formatMonthYear ("Dezembro de 2026")', () => {
+    const code = src('src/views/CalendarView.tsx');
+    assert.ok(code.includes('formatMonthYear'), 'CalendarView não usa formatMonthYear');
+    assert.ok(code.includes('calendar-month-title'), 'CalendarView não renderiza o título do mês');
+    assert.ok(src('src/index.css').includes('.calendar-month-title'), 'CSS não tem .calendar-month-title');
+  });
+  it('item 7: Plantão da home deduplica contra o feed (selectPlantaoNotes)', () => {
+    const home = src('src/views/HomeView.tsx');
+    assert.ok(home.includes('selectPlantaoNotes'), 'HomeView não deduplica o Plantão contra o feed');
+    assert.ok(home.includes('plantaoNotes'), 'HomeView não usa a lista deduplicada no widget');
+    assert.ok(home.includes('plantaoNotes.slice(0, 3)'), 'Plantão não renderiza a lista deduplicada');
+    assert.ok(src('src/lib/home.ts').includes('export function selectPlantaoNotes'), 'lib/home.ts não exporta selectPlantaoNotes');
+  });
+  it('item 1: groupByTournament usa o id da liga como chave (nunca só o nome)', () => {
+    const code = src('src/lib/match.ts');
+    assert.ok(code.includes('export function tournamentKey'), 'lib/match.ts perdeu tournamentKey');
+    assert.ok(code.includes('key: string'), 'MatchGroup não carrega a chave estável do grupo');
+  });
+});
+
 describe('fonte única de ao vivo (defeito 4 — home + meus-times)', () => {
   // O defeito 4 era a sidebar dizer "nenhum jogo ao vivo" enquanto o
   // hub listava 5: cada view tinha seu próprio fetch com semântica de

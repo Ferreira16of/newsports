@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import type { Match } from '../types';
+import type { Match, MatchStats } from '../types';
+import { playerPhotoUrls } from './match';
 import {
   clearSofaMapCache,
   enrichLineupsWithSofaPhotos,
+  espnStatsToGroups,
   mergeIncidents,
   normalizeTeamName,
+  parseScheduledTournaments,
   parseSofaH2H,
   parseSofaIncidents,
   parseSofaLineups,
   parseSofaStatistics,
   resolveSofascoreEventId,
+  resolveUniqueTournamentId,
   sofaFetch,
   teamNamesCompatible,
 } from './sofascore';
@@ -356,5 +360,213 @@ describe('resolveSofascoreEventId — mapeamento por IDs (fetch mockado)', () =>
       throw new Error('rede caiu');
     }) as unknown as typeof fetch;
     assert.equal(await sofaFetch('/event/1/statistics'), null);
+  });
+});
+
+/** Jogo encerrado, no formato REAL do endpoint certo (crawler
+ * 2026-12-08 20:44 UTC): /unique-tournament/7/scheduled-events/
+ * 2026-12-08 traz o Viking x Feyenoord encerrado (3-2) como primeiro
+ * evento. O path antigo /sport/football/scheduled-events/<data> dá
+ * 404 — o mock registra as URLs para provar que ele não é chamado. */
+function finishedVikingEvent() {
+  return {
+    id: 16939023,
+    startTimestamp: 1796751900,
+    status: { code: 100, type: 'finished', description: 'Ended' },
+    homeTeam: { id: 1164, name: 'Viking FK', shortName: 'Viking' },
+    awayTeam: { id: 2959, name: 'Feyenoord', shortName: 'Feyenoord' },
+    tournament: { id: 138314, name: 'UEFA Champions League' },
+    uniqueTournament: { id: 7, name: 'UEFA Champions League' },
+    homeScore: { current: 3 },
+    awayScore: { current: 2 },
+  };
+}
+
+describe('parseScheduledTournaments', () => {
+  it('lê uniqueTournament.{id,name} e hasNextPage (formato real do crawler)', () => {
+    const parsed = parseScheduledTournaments({
+      scheduled: [
+        { tournament: { name: 'UEFA Champions League' }, uniqueTournament: { id: 7, name: 'UEFA Champions League' } },
+        { tournament: { name: 'Serie A' }, uniqueTournament: { id: 23, name: 'Serie A' } },
+        { tournament: { name: 'Sem id' }, uniqueTournament: { name: 'Sem id' } },
+      ],
+      hasNextPage: true,
+    });
+    assert.equal(parsed.entries.length, 2);
+    assert.deepEqual(parsed.entries[0], { id: 7, name: 'UEFA Champions League' });
+    assert.equal(parsed.hasNextPage, true);
+    assert.deepEqual(parseScheduledTournaments({}), { entries: [], hasNextPage: false });
+    assert.deepEqual(parseScheduledTournaments(null), { entries: [], hasNextPage: false });
+  });
+});
+
+describe('resolveSofascoreEventId — jogo encerrado via unique-tournament (path novo)', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    clearSofaMapCache();
+  });
+
+  /** Mock que responde como o Sofascore real: o path antigo 404
+   * (ok: false), scheduled-tournaments com a UCL na página 1 e o
+   * scheduled-events do UCL com o jogo encerrado. */
+  function mockSofaReal(requested: string[]) {
+    globalThis.fetch = (async (url: string) => {
+      requested.push(url);
+      if (url.includes('/sport/football/scheduled-events/')) {
+        return { ok: false, json: async () => ({}) };
+      }
+      if (url.includes('/sport/football/scheduled-tournaments/2026-12-08/page/1')) {
+        return {
+          ok: true,
+          json: async () => ({
+            scheduled: [
+              { tournament: { name: 'UEFA Champions League' }, uniqueTournament: { id: 7, name: 'UEFA Champions League' } },
+            ],
+            hasNextPage: true,
+          }),
+        };
+      }
+      if (url.includes('/unique-tournament/7/scheduled-events/2026-12-08')) {
+        return { ok: true, json: async () => ({ events: [finishedVikingEvent()] }) };
+      }
+      return { ok: true, json: async () => ({ events: [] }) };
+    }) as unknown as typeof fetch;
+  }
+
+  it('encerrado hoje resolve 16939023 sem tocar no path antigo (404)', async () => {
+    const requested: string[] = [];
+    mockSofaReal(requested);
+    const match = { ...vikingFeyenoord(), status: 'finished' as const, statusText: 'Fim de jogo', minute: undefined };
+    const id = await resolveSofascoreEventId(match);
+    assert.equal(id, 16939023);
+    assert.ok(requested.some((u) => u.includes('/unique-tournament/7/scheduled-events/2026-12-08')));
+    assert.equal(requested.filter((u) => u.includes('/sport/football/scheduled-events/')).length, 0);
+  });
+
+  it('torneio fora da lista do dia: null, sem adivinhar', async () => {
+    const requested: string[] = [];
+    mockSofaReal(requested);
+    const match = { ...vikingFeyenoord(), status: 'finished' as const, tournament: { id: 999, name: 'Liga Que Não Existe' } };
+    assert.equal(await resolveSofascoreEventId(match), null);
+  });
+
+  it('resolveUniqueTournamentId acha o id na página 1 e respeita hasNextPage', async () => {
+    const requested: string[] = [];
+    mockSofaReal(requested);
+    assert.equal(await resolveUniqueTournamentId('2026-12-08', 'UEFA Champions League'), 7);
+    assert.equal(await resolveUniqueTournamentId('2026-12-08', 'Liga Que Não Existe'), null);
+    // Sem o torneio na página 1 e com hasNextPage, tentaria a página 2.
+    assert.ok(requested.some((u) => u.includes('/scheduled-tournaments/2026-12-08/page/2')));
+  });
+});
+
+/** MatchStats do jogo encerrado 401882444 (Athletic Club x Alavés),
+ * valores REAIS do fixture server/fixtures/espn-summary-401882444-
+ * finished.json — a conversão fixture → MatchStats já é provada em
+ * server/espn-summary.test.ts ("encerrado (401882444)"). */
+function finishedEspnStats(): MatchStats {
+  return {
+    possession: [72.6, 27.4],
+    shotsTotal: [19, 6],
+    shotsOnTarget: [9, 3],
+    corners: [9, 1],
+    fouls: [10, 5],
+    yellowCards: [2, 3],
+    redCards: [0, 0],
+    passes: [669, 249],
+    passAccuracy: [90, 70],
+  };
+}
+
+describe('espnStatsToGroups — cartões por grupo a partir da ESPN', () => {
+  it('agrupa os 9 campos reais em 5 categorias, com os valores do fixture encerrado', () => {
+    const groups = espnStatsToGroups(finishedEspnStats());
+    assert.deepEqual(groups.map((g) => g.groupName), ['Match overview', 'Shots', 'Attack', 'Passes', 'Defending']);
+    const overview = groups[0].items;
+    assert.deepEqual(overview.find((i) => i.name === 'Ball possession'), { name: 'Ball possession', home: 72.6, away: 27.4 });
+    assert.deepEqual(overview.find((i) => i.name === 'Total shots'), { name: 'Total shots', home: 19, away: 6 });
+    assert.deepEqual(groups[3].items, [
+      { name: 'Passes', home: 669, away: 249 },
+      { name: 'Accurate passes', home: 90, away: 70 },
+    ]);
+    assert.deepEqual(groups[4].items.find((i) => i.name === 'Yellow cards'), { name: 'Yellow cards', home: 2, away: 3 });
+  });
+
+  it('bigChances/xG ausentes não viram 0 — os itens nem existem; sem Goleiro nem Duelos', () => {
+    const groups = espnStatsToGroups(finishedEspnStats());
+    const names = groups.flatMap((g) => g.items.map((i) => i.name.toLowerCase()));
+    assert.equal(names.includes('big chances'), false);
+    assert.equal(names.some((n) => n.includes('xg') || n.includes('expected goals')), false);
+    assert.equal(groups.some((g) => g.groupName === 'Goalkeeping'), false);
+    assert.equal(groups.some((g) => g.groupName === 'Duels'), false);
+    // 0 cartões vermelhos é dado real (não ausência): a linha existe, com 0.
+    assert.deepEqual(groups[4].items.find((i) => i.name === 'Red cards'), { name: 'Red cards', home: 0, away: 0 });
+  });
+
+  it('stats null vira [] (o componente nem é montado)', () => {
+    assert.deepEqual(espnStatsToGroups(null), []);
+  });
+});
+
+/**
+ * Item 3 — fotos do Viking no jogo encerrado. A causa raiz era o
+ * mapeamento (item 2): sem event id, `sofa.lineups` era null e nenhum
+ * `sofaId` chegava ao campo. Com o mapeamento resolvido, o
+ * enriquecimento anexa o id Sofascore ao jogador ESPN (nome + camisa)
+ * e a cadeia ESPN → Sofascore → iniciais passa a ter a 2ª tentativa.
+ * Ids Sofascore abaixo são ilustrativos (os reais vêm do endpoint
+ * /lineups em runtime); o que o teste prova é o mecanismo.
+ * Nomes/camisas reais da investigação §3: Østbø #1, Daland #27,
+ * Askildsen #7, Christiansen #20.
+ */
+describe('fotos do Viking no jogo encerrado — enriquecimento + cadeia', () => {
+  const espnViking = {
+    home: {
+      formation: '',
+      starting: [
+        { id: '111001', name: 'Arild Østbø', number: 1, position: 'G' as const },
+        { id: '111002', name: 'Sander Daland', number: 27, position: 'D' as const },
+        { id: '111003', name: 'Kristoffer Askildsen', number: 7, position: 'M' as const },
+        { id: '111004', name: 'Peter Christiansen', number: 20, position: 'A' as const },
+      ],
+      bench: [],
+    },
+    away: { formation: '', starting: [], bench: [] },
+  };
+  const sofaViking = {
+    home: {
+      formation: '4-3-3',
+      starting: [
+        { id: 149479, name: 'Arild Østbø', number: 1, position: 'G' as const, sofaId: 149479, idSource: 'sofascore' as const },
+        { id: 149480, name: 'Sander Daland', number: 27, position: 'D' as const, sofaId: 149480, idSource: 'sofascore' as const },
+        { id: 149481, name: 'Kristoffer Askildsen', number: 7, position: 'M' as const, sofaId: 149481, idSource: 'sofascore' as const },
+        { id: 149482, name: 'Peter Christiansen', number: 20, position: 'A' as const, sofaId: 149482, idSource: 'sofascore' as const },
+      ],
+      bench: [],
+    },
+    away: { formation: '4-3-3', starting: [], bench: [] },
+  };
+
+  it('enriquecimento anexa o sofaId aos 4 titulares do Viking', () => {
+    const out = enrichLineupsWithSofaPhotos(espnViking, sofaViking);
+    assert.deepEqual(out.home.starting.map((p) => p.sofaId), [149479, 149480, 149481, 149482]);
+  });
+
+  it('cadeia do Østbø: headshot ESPN + foto Sofascore como 2ª tentativa', () => {
+    const out = enrichLineupsWithSofaPhotos(espnViking, sofaViking);
+    const urls = playerPhotoUrls(out.home.starting[0]);
+    assert.equal(urls.length, 2);
+    assert.ok(urls[0].includes('a.espncdn.com/i/headshots/soccer/players/full/111001.png'));
+    assert.ok(urls[1].includes('sofascore.com/api/v1/player/149479/image'));
+  });
+
+  it('sem lineups Sofascore, o jogador fica só com o headshot ESPN (iniciais se der 404)', () => {
+    const out = enrichLineupsWithSofaPhotos(espnViking, { home: { formation: '', starting: [], bench: [] }, away: { formation: '', starting: [], bench: [] } });
+    assert.equal(out.home.starting[0].sofaId, undefined);
+    const urls = playerPhotoUrls(out.home.starting[0]);
+    assert.equal(urls.length, 1);
+    assert.ok(urls[0].includes('a.espncdn.com'));
   });
 });

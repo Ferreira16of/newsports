@@ -4,7 +4,7 @@ import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getCalendar, getNotes } from '../lib/api';
 import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
 import { formatDateLong, greeting, timeAgo, todayStr } from '../lib/format';
-import { buildHomeFeed } from '../lib/home';
+import { buildHomeFeed, selectPlantaoNotes } from '../lib/home';
 import { weekWindow } from '../lib/dateNav';
 import CompetitionChips, { type ChipItem } from '../components/CompetitionChips';
 import FeedTimeline from '../components/FeedTimeline';
@@ -126,6 +126,11 @@ export default function HomeView({ live }: { live: Match[] }) {
     return buildHomeFeed(filteredArticles, filteredNotes, 12);
   }, [articles, notes, chip]);
 
+  // Plantão (item 7): só o que o feed não mostra — sem o mesmo conteúdo
+  // duas vezes na página. Com notas mas todas já no feed, o widget some
+  // (em vez de repetir o feed); sem notas, mantém o estado vazio.
+  const plantaoNotes = useMemo(() => selectPlantaoNotes(notes, feedGroups), [notes, feedGroups]);
+
   const liveTournaments = useMemo(() => {
     const map = new Map<string, number>();
     for (const m of live) {
@@ -196,28 +201,30 @@ export default function HomeView({ live }: { live: Match[] }) {
           e Competições fixadas. "Hoje em números" e "Sua semana" saíram
           (item 0): duplicavam pílulas/contador do hub e a faixa da DateNav. */}
       <aside className="home-rail" aria-label="Widgets">
-        <section className="widget">
-          <WidgetHeading eyebrow="Direto ao ponto" title="Plantão" linkHref="/notas" linkLabel="Mais notas" />
-          {notes.length === 0 ? (
-            <p className="widget-empty">Nenhuma nota rápida por enquanto.</p>
-          ) : (
-            <ul className="widget-notes">
-              {notes.slice(0, 3).map((n) => (
-                <li key={n.id}>
-                  <a href="/notas">
-                    <Zap size={13} aria-hidden="true" />
-                    <span>
-                      <small>
-                        {n.category} · {timeAgo(n.publishedAt)}
-                      </small>
-                      <b>{n.text}</b>
-                    </span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {(notes.length === 0 || plantaoNotes.length > 0) && (
+          <section className="widget">
+            <WidgetHeading eyebrow="Direto ao ponto" title="Plantão" linkHref="/notas" linkLabel="Mais notas" />
+            {notes.length === 0 ? (
+              <p className="widget-empty">Nenhuma nota rápida por enquanto.</p>
+            ) : (
+              <ul className="widget-notes">
+                {plantaoNotes.slice(0, 3).map((n) => (
+                  <li key={n.id}>
+                    <a href="/notas">
+                      <Zap size={13} aria-hidden="true" />
+                      <span>
+                        <small>
+                          {n.category} · {timeAgo(n.publishedAt)}
+                        </small>
+                        <b>{n.text}</b>
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         <section className="widget">
           <WidgetHeading eyebrow="Competições" title="Fixadas" linkHref="/ao-vivo" linkLabel="Ao vivo" />

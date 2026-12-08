@@ -17,7 +17,7 @@ import type { Incident, Match, MatchLineups, MatchStats } from '../types';
 import { followPushMatch, getCalendar, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics, errorMessage } from '../lib/api';
 import { formatDateTime, isFinished, isLive, isScheduled } from '../lib/format';
 import { countIncidentsByType, matchUpdatedLabel, selectRoundMatches, canShowPitch, type IncidentFilter } from '../lib/match';
-import { enrichLineupsWithSofaPhotos, mergeIncidents, useSofascoreEnrichment } from '../lib/sofascore';
+import { enrichLineupsWithSofaPhotos, espnStatsToGroups, mergeIncidents, useSofascoreEnrichment } from '../lib/sofascore';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import EmptyState from '../components/EmptyState';
 import LineupComparison from '../components/LineupComparison';
@@ -248,6 +248,11 @@ export default function MatchDetailView({ id }: { id: string }) {
   //   enriquece com fotos e a formação da fonte; sem ESPN, vale o Sofascore;
   // - incidents: união com deduplicação (nenhum lance some).
   const displayStats = sofa.stats ?? stats;
+  // Cartões por grupo: Sofascore quando resolve (traz bigChances/xG);
+  // senão os grupos ESPN a partir do summary — sem bigChances/xG,
+  // sem inventar nada. O rótulo diz a fonte real dos cartões.
+  const displayGroups = sofa.groups.length > 0 ? sofa.groups : espnStatsToGroups(stats);
+  const groupsSource = sofa.groups.length > 0 ? 'Sofascore' : 'ESPN';
   const displayLineups: MatchLineups | null =
     lineups && sofa.lineups
       ? enrichLineupsWithSofaPhotos(lineups, sofa.lineups)
@@ -380,14 +385,14 @@ export default function MatchDetailView({ id }: { id: string }) {
                   homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
                   awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
                 />
-                {sofa.groups.length > 0 && (
+                {displayGroups.length > 0 && (
                   <>
                     <MatchStatsGroups
-                      groups={sofa.groups}
+                      groups={displayGroups}
                       homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
                       awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
                     />
-                    <p className="stats-source">Estatísticas por grupo: Sofascore</p>
+                    <p className="stats-source">Estatísticas por grupo: {groupsSource}</p>
                   </>
                 )}
               </>

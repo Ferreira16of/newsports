@@ -55,6 +55,45 @@ export function buildHomeFeed(articles: Article[], notes: QuickNote[], limit = 1
   return groupFeedItems(toFeedItems(articles, notes), limit);
 }
 
+function normalizeFeedText(text: string | undefined | null): string {
+  return String(text ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Plantão da home (item 7): o widget mostra SÓ o que o feed não mostra.
+ * Com uma única matéria no ar ("O New Sports está no ar!"), a mesma
+ * notícia aparecia no feed e no widget ao lado — o mesmo conteúdo duas
+ * vezes na página. O feed é a fonte: uma nota sai do Plantão quando já
+ * está no feed (mesmo id) ou quando seu texto casa com um item do feed
+ * (mesmo título/texto, ex.: nota-espelho da matéria). Nota fora do
+ * limite do feed (além dos 12 itens exibidos) continua no Plantão — ela
+ * não duplica nada visível.
+ */
+export function selectPlantaoNotes(notes: QuickNote[], feedGroups: FeedGroup[]): QuickNote[] {
+  const feedNoteIds = new Set<string>();
+  const feedTexts = new Set<string>();
+  for (const group of feedGroups) {
+    for (const item of group.items) {
+      if (item.kind === 'note' && item.note) feedNoteIds.add(String(item.note.id));
+      const text = item.kind === 'article' ? item.article?.title : item.note?.text;
+      const norm = normalizeFeedText(text);
+      if (norm) feedTexts.add(norm);
+    }
+  }
+  return notes.filter((n) => {
+    if (feedNoteIds.has(String(n.id))) return false;
+    const norm = normalizeFeedText(n.text);
+    if (norm && feedTexts.has(norm)) return false;
+    return true;
+  });
+}
+
 /**
  * Matérias relacionadas da tira "Continue lendo" (ArticleDetailView):
  * as outras matérias da mesma categoria (a lista já vem filtrada por

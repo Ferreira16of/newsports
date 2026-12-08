@@ -363,9 +363,24 @@ export function countByStatus(matches: Match[]): StatusCounts {
 }
 
 export interface MatchGroup {
+  /** Chave estável do grupo: id da liga quando existe, senão o nome. */
+  key: string;
   name: string;
   country?: string;
   matches: Match[];
+}
+
+/**
+ * Chave de agrupamento por competição: o id da liga quando existe.
+ * Agrupar só por nome colapsava ligas distintas no mesmo grupo quando
+ * o nome caía no fallback ('Futebol' no caminho do scoreboard ESPN —
+ * item 1: "Todos" mostrava um único grupo "FUTEBOL 10/57" misturando
+ * Dempo, Athletic, Benevento, Badalona e Gokulam).
+ */
+export function tournamentKey(m: Match): string {
+  const id = String(m.tournament?.id ?? '').trim();
+  if (id) return `id:${id}`;
+  return `name:${m.tournament?.name || 'Outras'}`;
 }
 
 /** Agrupa por competição, ordem alfabética por país/nome. */
@@ -373,9 +388,10 @@ export function groupByTournament(matches: Match[]): MatchGroup[] {
   const groups = new Map<string, MatchGroup>();
   for (const m of matches) {
     const name = m.tournament?.name || 'Outras';
-    const group = groups.get(name) ?? { name, country: m.tournament?.country, matches: [] };
+    const key = tournamentKey(m);
+    const group = groups.get(key) ?? { key, name, country: m.tournament?.country, matches: [] };
     group.matches.push(m);
-    groups.set(name, group);
+    groups.set(key, group);
   }
   return Array.from(groups.values()).sort((a, b) =>
     (a.country ?? '').localeCompare(b.country ?? '', 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'),

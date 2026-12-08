@@ -46,6 +46,10 @@ const LIVE_STATUSES = new Set(['inprogress', '1st_half', 'halftime', '2nd_half',
 
 const cache = new Map<string, { value: unknown; expires: number }>();
 
+// Cache de nomes de liga (id -> nome, 24 h): nomes de liga são
+// estáticos; o resolver (resolveLeagueNames) o alimenta.
+const leagueNameCache = new Map<string, { name: string; expires: number }>();
+
 async function cached<T>(key: string, ttl: number, loader: () => Promise<T>): Promise<T> {
   const old = cache.get(key);
   if (old && old.expires > Date.now()) return old.value as T;
@@ -56,6 +60,7 @@ async function cached<T>(key: string, ttl: number, loader: () => Promise<T>): Pr
 
 export function clearProviderCache(): void {
   cache.clear();
+  leagueNameCache.clear();
 }
 
 class UpstreamError extends Error {
@@ -313,6 +318,24 @@ export function parseEspnClock(clock: unknown): { time: number; addedTime?: numb
   return { time: Number.isFinite(value) ? Math.floor(value / 60) : 0 };
 }
 
+/**
+ * Slug da liga a partir dos links do evento no scoreboard (ex.:
+ * `https://www.espn.com/soccer/team-stats/_/gameId/401915290/league/uefa.champions`
+ * -> `uefa.champions`). É a única pista de liga por evento no
+ * scoreboard `all` além do id no uid — e nem sempre existe (ligas
+ * 650/670 do dia 2026-12-08 não trazem link com `/league/`).
+ */
+export function leagueSlugFromLinks(links: unknown): string | undefined {
+  if (!Array.isArray(links)) return undefined;
+  for (const link of links) {
+    const href = (link as { href?: unknown })?.href;
+    if (typeof href !== 'string') continue;
+    const m = /\/league\/([a-z0-9.]+)/i.exec(href);
+    if (m) return m[1].toLowerCase();
+  }
+  return undefined;
+}
+
 export function fromEspn(e: Record<string, unknown>): Match {
   const ev = e as {
     id?: unknown;
@@ -360,8 +383,13 @@ export function fromEspn(e: Record<string, unknown>): Match {
 
   // O scoreboard `all` não traz o nome da liga; o id vem do uid
   // (ex: "s:600~l:775~e:401915290" -> liga 775). O nome real chega no
-  // summary (match espn-*), que inclui header.league.name.
+  // summary (match espn-*), que inclui header.league.name — ou, para
+  // a lista, via resolveLeagueNames() (core API por slug, summary como
+  // fallback). O slug da liga, quando existe, vive nos links do evento
+  // (ex.: .../team-stats/_/gameId/401915290/league/uefa.champions) —
+  // medido 2026-12-08: 11/13 ligas do dia o trazem; 650/670 não.
   const uidLeagueId = /l:(\d+)/.exec(String((ev as { uid?: unknown }).uid ?? ''))?.[1] ?? '';
+  const leagueSlug = leagueSlugFromLinks((ev as { links?: unknown }).links);
 
   // Detalhes do scoreboard (lances-chave) quando disponíveis.
   // O summary não traz `type`/`athletesInvolved`: o artilheiro vem em
@@ -399,7 +427,7 @@ export function fromEspn(e: Record<string, unknown>): Match {
     tournament: {
       id: String(comp.league?.id ?? ev.league?.id ?? uidLeagueId ?? ''),
       name: (comp.league?.name as string) || (ev.league?.name as string) || 'Futebol',
-      slug: (comp.league?.slug as string) || undefined,
+      slug: (comp.league?.slug as string) || leagueSlug || undefined,
       country: (ev.league?.abbreviation as string) || undefined,
     },
     round: comp.round != null ? `Rodada ${comp.round}` : undefined,
@@ -897,6 +925,109 @@ async function fetchEspnSummary(espnId: string): Promise<Record<string, unknown>
   });
 }
 
+// ---------------------------------------------------------------------------
+// Nomes de liga no caminho do scoreboard (item 1 — "Todos" com um único
+// grupo "FUTEBOL"). Evidência medida 2026-12-08 no payload real do
+// scoreboard `all` (fixture server/fixtures/espn-scoreboard-20261208.json):
+// - o array `leagues` do topo é `[{ calendar: [] }]` — inútil;
+// - `competitions[0].league` NÃO existe por evento; só o `uid` traz o id
+//   (`s:600~l:775~e:401915290` -> liga 775) e, em 11/13 ligas do dia, os
+//   links trazem o slug (`.../league/uefa.champions`);
+// - o nome real vive em DUAS fontes verificadas: a core API ESPN por slug
+//   (`sports.core.api.espn.com/v2/sports/soccer/leagues/<slug>` -> { id,
+//   name }; verificado: uefa.champions -> 775 / "UEFA Champions League",
+//   col.1 -> 650 / "Colombian Primera A", per.1 -> 670 / "Peruvian Liga 1")
+//   e o summary (`header.league.name`; verificado para a liga 650).
+// Estratégia: 1 fetch por liga DESCONHECIDA (nunca por jogo), com cache
+// de 24 h em memória — nomes de liga são estáticos. Sem slug, o fallback
+// é o summary de UM jogo da liga (mesmo host do scoreboard, então
+// funciona onde o scoreboard funciona). Se tudo falhar, o nome vira
+// `Liga <id>` (o identificador real, nunca um nome inventado) — os
+// grupos continuam separados por liga, nunca colapsam num "Futebol" só.
+// ---------------------------------------------------------------------------
+const ESPN_CORE_LEAGUES = 'https://sports.core.api.espn.com/v2/sports/soccer/leagues';
+const LEAGUE_NAME_TTL = 24 * 60 * 60 * 1000;
+
+/** Nome de liga já resolvido (cache de 24 h); usado por testes e pelo resolver. */
+export function cachedLeagueName(leagueId: string): string | undefined {
+  const hit = leagueNameCache.get(String(leagueId));
+  if (hit && hit.expires > Date.now()) return hit.name;
+  return undefined;
+}
+
+export function clearLeagueNameCache(): void {
+  leagueNameCache.clear();
+}
+
+/**
+ * Preenche `tournament.name` real nos jogos ESPN da lista (mutação in
+ * place). Jogos sem id de liga, com nome real já presente (summary,
+ * Sofascore) ou sem id `espn-` não são tocados: ids Sofascore são outro
+ * namespace e não resolvem na API ESPN.
+ */
+export async function resolveLeagueNames(matches: Match[]): Promise<void> {
+  const byLeague = new Map<string, { slug?: string; sampleEventId?: string }>();
+  for (const m of matches) {
+    if (typeof m.id !== 'string' || !m.id.startsWith('espn-')) continue;
+    const id = String(m.tournament?.id ?? '').trim();
+    if (!id) continue;
+    if (m.tournament?.name && m.tournament.name !== 'Futebol') continue;
+    const entry = byLeague.get(id) ?? {};
+    if (!entry.slug && typeof m.tournament?.slug === 'string' && m.tournament.slug) entry.slug = m.tournament.slug;
+    if (!entry.sampleEventId) entry.sampleEventId = m.id.slice('espn-'.length);
+    byLeague.set(id, entry);
+  }
+  if (byLeague.size === 0) return;
+
+  const apply = (leagueId: string, name: string) => {
+    for (const m of matches) {
+      if (typeof m.id === 'string' && m.id.startsWith('espn-') && String(m.tournament?.id ?? '') === leagueId) {
+        m.tournament.name = name;
+      }
+    }
+  };
+
+  await Promise.all(
+    [...byLeague.entries()].map(async ([leagueId, info]) => {
+      const hit = cachedLeagueName(leagueId);
+      if (hit) {
+        apply(leagueId, hit);
+        return;
+      }
+      let name: string | undefined;
+      // 1) Core API por slug (resposta ~1 KB, com id + nome).
+      if (info.slug) {
+        try {
+          const data = (await requestJson(`${ESPN_CORE_LEAGUES}/${encodeURIComponent(info.slug)}`, 5_000, ESPN_HEADERS)) as {
+            id?: unknown;
+            name?: unknown;
+          };
+          if (typeof data?.name === 'string' && data.name.trim()) name = data.name.trim();
+        } catch (error) {
+          console.warn('[provider] nome da liga indisponível (core API):', leagueId, (error as Error).message);
+        }
+      }
+      // 2) Summary de um jogo da liga (header.league.name).
+      if (!name && info.sampleEventId) {
+        try {
+          const summary = await fetchEspnSummary(info.sampleEventId);
+          const leagueName = (summary?.header as { league?: { name?: unknown } } | undefined)?.league?.name;
+          if (typeof leagueName === 'string' && leagueName.trim()) name = leagueName.trim();
+        } catch (error) {
+          console.warn('[provider] nome da liga indisponível (summary):', leagueId, (error as Error).message);
+        }
+      }
+      if (name) {
+        leagueNameCache.set(leagueId, { name, expires: Date.now() + LEAGUE_NAME_TTL });
+        apply(leagueId, name);
+      } else {
+        // Último recurso honesto: o id real, nunca um nome inventado.
+        apply(leagueId, `Liga ${leagueId}`);
+      }
+    }),
+  );
+}
+
 export class SofascoreProvider implements SportsDataProvider {
   async live(): Promise<Match[]> {
     return cached('live', TTL.live, async () => {
@@ -912,7 +1043,12 @@ export class SofascoreProvider implements SportsDataProvider {
       // falha mantendo o último dado bom (ver src/lib/live.ts).
       const espn = (await requestJson(`${ESPN_SCOREBOARD}?limit=${ESPN_SCOREBOARD_LIMIT}`, 8_000, ESPN_HEADERS)) as { events?: unknown };
       const list = Array.isArray(espn?.events) ? (espn.events as Record<string, unknown>[]) : [];
-      return list.map(fromEspn).filter((m) => LIVE_STATUSES.has(m.status));
+      const matches = list.map(fromEspn).filter((m) => LIVE_STATUSES.has(m.status));
+      // Nomes de liga reais no caminho do scoreboard (item 1): sem
+      // isso, todos os jogos caem no fallback 'Futebol' e viram um
+      // único grupo.
+      await resolveLeagueNames(matches);
+      return matches;
     });
   }
 
@@ -1009,7 +1145,12 @@ export class SofascoreProvider implements SportsDataProvider {
       // visível. Lista vazia só é devolvida (e cacheada) quando o ESPN
       // responde 200 com zero eventos, que é dado real.
       const data = (await requestJson(url, 8_000, ESPN_HEADERS)) as { events?: unknown };
-      return (Array.isArray(data?.events) ? (data.events as Record<string, unknown>[]) : []).map(fromEspn);
+      const matches = (Array.isArray(data?.events) ? (data.events as Record<string, unknown>[]) : []).map(fromEspn);
+      // Nomes de liga reais no caminho do scoreboard (item 1): sem
+      // isso, todos os jogos caem no fallback 'Futebol' e viram um
+      // único grupo.
+      await resolveLeagueNames(matches);
+      return matches;
     });
   }
 
