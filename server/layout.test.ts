@@ -86,7 +86,7 @@ describe('escalações sem overflow (grade nova, sem rail)', () => {
     const code = src('src/components/LineupCard.tsx');
     assert.ok(code.includes('<div className="min-w-0 flex-1">'), 'LineupCard perdeu o min-w-0 no div do cabeçalho');
     assert.ok(code.includes('[overflow-wrap:anywhere]'), 'h3 do LineupCard perdeu o overflow-wrap: anywhere');
-    assert.ok(code.includes('inline-block shrink-0 bg-[#0A1E33]'), 'badge de formação do LineupCard perdeu o shrink-0');
+    assert.ok(code.includes('inline-block shrink-0 bg-bg-deep'), 'badge de formação do LineupCard perdeu o shrink-0');
     assert.ok(code.includes('<TeamLogo'), 'LineupCard perdeu o escudo no cabeçalho');
   });
 });
@@ -140,8 +140,8 @@ describe('grade de 4 faixas (sem rail)', () => {
     assert.ok(baseRule(css, '.match-timeline-node').includes('width: 12px'), 'nó da timeline não tem 12px');
     assert.ok(baseRule(css, '.match-timeline-node.node-goal').includes('width: 16px'), 'nó de gol não tem 16px');
     assert.ok(
-      baseRule(css, '.match-timeline-node.node-goal').includes('background: #635BFF'),
-      'nó de gol não é preenchido de acento',
+      baseRule(css, '.match-timeline-node.node-goal').includes('background: var(--color-accent)'),
+      'nó de gol não é preenchido de acento (token)',
     );
   });
 });
@@ -198,5 +198,94 @@ describe('sem máscara global de overflow', () => {
     const css = rules();
     assert.ok(!css.includes('overflow-x: hidden'), 'CSS contém overflow-x: hidden — máscara, não correção');
     assert.ok(!css.includes('overflow-x: clip'), 'CSS contém overflow-x: clip — máscara, não correção');
+  });
+});
+
+describe('redesign v2 — temas, painel lateral e grades novas', () => {
+  it('tema claro existe: [data-theme="light"] com fundo #E9EEF5 e sem verde', () => {
+    const css = rules();
+    assert.ok(css.includes('[data-theme="light"]'), 'CSS não tem o bloco do tema claro');
+    assert.ok(/--color-bg:\s*#e9eef5/i.test(css), 'tema claro não define o fundo #E9EEF5');
+    // Zero verde em qualquer tema: a paleta é azul/violeta.
+    assert.ok(!/#6EFF3F/i.test(css), 'CSS ainda tem verde #6EFF3F');
+    assert.ok(!/--color-live:\s*#22c55e/i.test(css), 'ao vivo virou verde');
+  });
+  it('a expansão inline morreu: nada de .score-row-detail', () => {
+    const css = rules();
+    assert.ok(!css.includes('.score-row-detail'), 'a expansão inline voltou (.score-row-detail)');
+    for (const f of ['src/components/ScoreRow.tsx', 'src/views/HomeView.tsx', 'src/views/LiveMatchesView.tsx']) {
+      assert.ok(!src(f).includes('score-row-detail'), `${f} ainda cita .score-row-detail`);
+    }
+  });
+  it('grades novas usam minmax(0, 1fr), nunca 1fr 1fr puro', () => {
+    const css = rules();
+    for (const sel of ['.score-row', '.score-row-head', '.lineup-pitch-subs', '.match-band-events-stats', '.match-band-context-round']) {
+      const body = baseRule(css, sel);
+      assert.ok(!body.includes('1fr 1fr'), `${sel} usa 1fr 1fr puro`);
+    }
+    assert.ok(baseRule(css, '.score-row').includes('minmax(0, 1fr)'), '.score-row perdeu o minmax(0, 1fr)');
+  });
+  it('painel lateral e sheets ficam acima de tudo (z-index 60)', () => {
+    const css = rules();
+    assert.ok(baseRule(css, '.match-summary-panel').includes('z-index: 60'), 'painel lateral sem z-index 60');
+    assert.ok(
+      baseRule(css, '.notification-sheet, .filter-sheet').includes('z-index: 60'),
+      'sheets sem z-index 60',
+    );
+  });
+  it('campo de escalações é azul (nunca verde) e os avatares têm tamanho fixo', () => {
+    const css = rules();
+    const pitch = baseRule(css, '.lineup-pitch');
+    assert.ok(pitch.includes('var(--color-surface-blue)'), 'campo não usa o azul de superfície');
+    assert.ok(!/#6eff3f/i.test(pitch), 'campo com verde');
+  });
+  it('top bar desktop some no mobile: seletor duplo vence .app-topbar', () => {
+    // `.app-topbar { display: flex }` vem depois da regra de esconder
+    // e tem a mesma especificidade — sem o seletor duplo, a top bar
+    // desktop aparecia em TODAS as larguras (defeito a 390px).
+    const css = rules();
+    assert.ok(
+      baseRule(css, '.app-topbar.app-topbar-desktop').includes('display: none'),
+      'top bar desktop sem display: none no seletor duplo',
+    );
+    assert.ok(css.includes('.app-topbar.app-topbar-desktop { display: flex'), 'top bar desktop não volta no ≥1024px');
+  });
+  it('logo da top bar mobile tem altura explícita (preflight anula o atributo)', () => {
+    const css = rules();
+    assert.ok(
+      baseRule(css, '.app-topbar-brand img').includes('height: 28px'),
+      'logo mobile sem altura explícita — o SVG 1251×817 estoura a barra',
+    );
+  });
+  it('seletor de tema do rodapé da sidebar é só-rótulo ("Sistema" cabia truncado)', () => {
+    const css = rules();
+    assert.ok(css.includes('.app-sidebar-foot .theme-selector-btn svg { display: none'), 'ícone do seletor da sidebar não é escondido — "Sistema" trunca');
+  });
+  it('.date-nav usa minmax(0, 1fr) — sem ele a página vai a 597px a 390px', () => {
+    const css = rules();
+    assert.ok(
+      baseRule(css, '.date-nav').includes('grid-template-columns: minmax(0, 1fr)'),
+      '.date-nav sem minmax(0, 1fr) — fileiras estouram a coluna no mobile',
+    );
+    assert.ok(baseRule(css, '.date-nav-row').includes('min-width: 0'), '.date-nav-row sem min-width: 0');
+  });
+  it('cartões por grupo (§11.6): grade sem fração nua; H2H com minmax(0, 1fr)', () => {
+    const css = rules();
+    assert.ok(
+      baseRule(css, '.stats-groups').includes('grid-template-columns: minmax(0, 1fr)'),
+      '.stats-groups sem minmax(0, 1fr)',
+    );
+    assert.ok(css.includes('.stats-groups { grid-template-columns: repeat(2, minmax(0, 1fr))'), '2 colunas dos grupos sem minmax');
+    assert.ok(
+      baseRule(css, '.match-h2h-row').includes('88px minmax(0, 1fr)'),
+      '.match-h2h-row sem minmax(0, 1fr) — nome longo estoura a linha',
+    );
+    assert.ok(!/#6eff3f/i.test(baseRule(css, '.lineup-pitch-rating')), 'etiqueta de nota com verde');
+  });
+  it('barra fixa mobile (390px): fantasmas viram só-ícone — senão o 3º botão é cortado', () => {
+    const css = rules();
+    assert.ok(css.includes('@media (max-width: 480px)'), 'bloco ≤480px sumiu');
+    assert.ok(css.includes('.sticky-action-ghost { font-size: 0;'), 'fantasma da barra fixa não vira só-ícone a 390px');
+    assert.ok(css.includes('.sticky-action-primary { min-width: 0;'), 'primário da barra fixa sem min-width: 0');
   });
 });

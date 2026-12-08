@@ -6,6 +6,7 @@ import {
   BellRing,
   Check,
   ChevronLeft,
+  History,
   Info,
   ListOrdered,
   RefreshCw,
@@ -15,11 +16,15 @@ import {
 import type { Incident, Match, MatchLineups, MatchStats } from '../types';
 import { followPushMatch, getCalendar, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics, errorMessage } from '../lib/api';
 import { formatDateTime, isFinished, isLive, isScheduled } from '../lib/format';
-import { countIncidentsByType, selectRoundMatches, type IncidentFilter } from '../lib/match';
+import { countIncidentsByType, selectRoundMatches, canShowPitch, type IncidentFilter } from '../lib/match';
+import { enrichLineupsWithSofaPhotos, mergeIncidents, useSofascoreEnrichment } from '../lib/sofascore';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import EmptyState from '../components/EmptyState';
 import LineupComparison from '../components/LineupComparison';
+import LineupPitch from '../components/LineupPitch';
 import MatchEventFilter from '../components/MatchEventFilter';
+import MatchH2H from '../components/MatchH2H';
+import MatchStatsGroups from '../components/MatchStatsGroups';
 import MatchTimeline from '../components/MatchTimeline';
 import ScoreHeader from '../components/ScoreHeader';
 import ScoreRow from '../components/ScoreRow';
@@ -27,7 +32,23 @@ import StatsDonut from '../components/StatsDonut';
 import StickyActionBar from '../components/StickyActionBar';
 import WidgetHeading from '../components/WidgetHeading';
 
-type Segment = 'incidents' | 'stats' | 'lineups' | 'about' | 'round';
+type Segment = 'incidents' | 'stats' | 'lineups' | 'about' | 'round' | 'h2h';
+
+/** Segmento ↔ ?tab= (deep-link da spec §5.2): lances/estatisticas/escalacoes/sobre/rodada/confrontos. */
+const SEGMENT_TABS: Record<Segment, string> = {
+  incidents: 'lances',
+  stats: 'estatisticas',
+  lineups: 'escalacoes',
+  about: 'sobre',
+  round: 'rodada',
+  h2h: 'confrontos',
+};
+
+function readTabParam(): Segment | null {
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  const entry = (Object.entries(SEGMENT_TABS) as Array<[Segment, string]>).find(([, t]) => t === tab);
+  return entry ? entry[0] : null;
+}
 
 /** Campos de contexto (Sobre o jogo): mesmos 4 campos nas duas formas da faixa 3. */
 function MatchContextFields({ match }: { match: Match }) {
@@ -70,6 +91,7 @@ export default function MatchDetailView({ id }: { id: string }) {
   const [stats, setStats] = useState<MatchStats | null>(null);
   const [lineups, setLineups] = useState<MatchLineups | null>(null);
   const [lineupSide, setLineupSide] = useState<'home' | 'away'>('home');
+  const [lineupView, setLineupView] = useState<'pitch' | 'list'>('pitch');
   const [eventFilter, setEventFilter] = useState<IncidentFilter>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -79,6 +101,12 @@ export default function MatchDetailView({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   const [lastUpdated, setLastUpdated] = useState('');
   const [roundMatches, setRoundMatches] = useState<Match[]>([]);
+
+  // Enriquecimento Sofascore client-side (§11.6): resolve o event id
+  // no navegador e busca statistics/lineups/incidents/h2h em paralelo,
+  // cada um com fallback próprio. Nunca bloqueia a página: a base
+  // ESPN já está na tela quando o Sofascore chega (ou falha).
+  const sofa = useSofascoreEnrichment(match);
 
   const fetchData = async () => {
     try {
@@ -158,16 +186,29 @@ export default function MatchDetailView({ id }: { id: string }) {
     }
   };
 
-  const scrollTo = (sectionId: string) => {
+  const scrollTo = (sectionId: string, tab?: Segment) => {
+    if (tab) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', SEGMENT_TABS[tab]);
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
     document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  // Deep-link ?tab= : rola até a seção na chegada (link compartilhado).
+  useEffect(() => {
+    const tab = readTabParam();
+    if (!tab || loading) return;
+    window.setTimeout(() => scrollTo(`match-${tab}`), 150);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
 
   if (loading) {
     return (
       <div className="mx-auto max-w-[960px]">
-        <div className="mb-4 h-[300px] animate-pulse rounded-lg bg-[#0D1738]" aria-hidden="true" />
-        <div className="h-[220px] animate-pulse rounded-lg bg-[#0D1738]" aria-hidden="true" />
-        <p className="mt-4 text-center text-[12px] text-[#8A8F98]">Carregando os dados da partida…</p>
+        <div className="mb-4 h-[300px] animate-pulse rounded-lg bg-bg-deep" aria-hidden="true" />
+        <div className="h-[220px] animate-pulse rounded-lg bg-bg-deep" aria-hidden="true" />
+        <p className="mt-4 text-center text-[12px] text-text-muted">Carregando os dados da partida…</p>
       </div>
     );
   }
@@ -179,7 +220,7 @@ export default function MatchDetailView({ id }: { id: string }) {
           title="Não conseguimos carregar esta partida"
           action={
             <a
-              className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+              className="inline-flex items-center gap-2 bg-accent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-light"
               href="/ao-vivo"
             >
               Voltar para Ao vivo
@@ -192,17 +233,33 @@ export default function MatchDetailView({ id }: { id: string }) {
     );
   }
 
-  const sortedIncidents = [...incidents].sort((a, b) => b.time - a.time || (b.addedTime ?? 0) - (a.addedTime ?? 0));
+  // Merge com o enriquecimento Sofascore (§11.6), por seção e com
+  // fallback independente — a falha de um endpoint não derruba os outros:
+  // - stats: Sofascore substitui a ESPN quando responde (traz bigChances);
+  // - lineups: ESPN continua sendo o campo (formationPlace); o Sofascore
+  //   enriquece com fotos e a formação da fonte; sem ESPN, vale o Sofascore;
+  // - incidents: união com deduplicação (nenhum lance some).
+  const displayStats = sofa.stats ?? stats;
+  const displayLineups: MatchLineups | null =
+    lineups && sofa.lineups
+      ? enrichLineupsWithSofaPhotos(lineups, sofa.lineups)
+      : (lineups ?? sofa.lineups);
+  const displayIncidents = sofa.incidents ? mergeIncidents(incidents, sofa.incidents) : incidents;
+
+  const sortedIncidents = [...displayIncidents].sort((a, b) => b.time - a.time || (b.addedTime ?? 0) - (a.addedTime ?? 0));
   const eventCounts = countIncidentsByType(sortedIncidents.filter((i) => i.type !== 'period'));
-  const lineupCount = lineups ? lineups.home.starting.length + lineups.away.starting.length : 0;
+  const lineupCount = displayLineups ? displayLineups.home.starting.length + displayLineups.away.starting.length : 0;
 
   const segments: Array<{ key: Segment; label: string; icon: typeof Activity }> = [
-    { key: 'incidents', label: `Lances (${incidents.length})`, icon: Activity },
+    { key: 'incidents', label: `Lances (${displayIncidents.length})`, icon: Activity },
     { key: 'stats', label: 'Estatísticas', icon: BarChart2 },
     { key: 'lineups', label: 'Escalações', icon: Users },
     { key: 'about', label: 'Sobre', icon: Info },
     ...(roundMatches.length > 0
       ? [{ key: 'round' as Segment, label: 'Rodada', icon: ListOrdered }]
+      : []),
+    ...(sofa.h2h && sofa.h2h.length > 0
+      ? [{ key: 'h2h' as Segment, label: 'Confrontos', icon: History }]
       : []),
   ];
 
@@ -215,9 +272,20 @@ export default function MatchDetailView({ id }: { id: string }) {
 
   return (
     <div className="match-layout">
+      {/* Breadcrumb (Sofascore §5.2): Home › competição › jogo. */}
+      <nav className="match-breadcrumb" aria-label="Navegação estrutural">
+        <a href="/">Home</a>
+        <span aria-hidden="true">›</span>
+        <a href="/ao-vivo">{match.tournament?.name || 'Futebol'}</a>
+        <span aria-hidden="true">›</span>
+        <span aria-current="page">
+          {match.homeTeam?.name} x {match.awayTeam?.name}
+        </span>
+      </nav>
+
       <div className="match-top-row">
         <a
-          className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.04em] text-[#7A73FF] transition-colors hover:text-[#9ECBFF]"
+          className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.04em] text-accent-light transition-colors hover:text-accent-label"
           href="/ao-vivo"
         >
           <ChevronLeft size={15} /> Voltar para Ao vivo
@@ -245,12 +313,12 @@ export default function MatchDetailView({ id }: { id: string }) {
         </div>
       </div>
 
-      <ScoreHeader match={match} />
+      <ScoreHeader match={match} incidents={displayIncidents} />
 
       {/* Barra de segmentos (mobile): rola até a seção — nada é escondido. */}
       <nav className="match-segments" aria-label="Seções da partida">
         {segments.map((s) => (
-          <button key={s.key} type="button" onClick={() => scrollTo(`match-${s.key}`)}>
+          <button key={s.key} type="button" onClick={() => scrollTo(`match-${s.key}`, s.key)}>
             <s.icon size={14} /> {s.label}
           </button>
         ))}
@@ -266,7 +334,7 @@ export default function MatchDetailView({ id }: { id: string }) {
                 title="Nenhum lance registrado ainda"
                 action={
                   <button
-                    className="inline-flex items-center gap-2 border border-white/20 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
+                    className="inline-flex items-center gap-2 border border-border px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-text transition-colors hover:border-accent-light hover:text-accent-light"
                     type="button"
                     onClick={refresh}
                   >
@@ -297,18 +365,30 @@ export default function MatchDetailView({ id }: { id: string }) {
 
           <section id="match-stats" className="match-section" aria-label="Estatísticas">
             <WidgetHeading eyebrow="Números da partida" title="Estatísticas" />
-            {stats ? (
-              <StatsDonut
-                stats={stats}
-                homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
-                awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
-              />
+            {displayStats ? (
+              <>
+                <StatsDonut
+                  stats={displayStats}
+                  homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
+                  awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
+                />
+                {sofa.groups.length > 0 && (
+                  <>
+                    <MatchStatsGroups
+                      groups={sofa.groups}
+                      homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
+                      awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
+                    />
+                    <p className="stats-source">Estatísticas por grupo: Sofascore</p>
+                  </>
+                )}
+              </>
             ) : (
               <EmptyState
                 title="Estatísticas indisponíveis"
                 action={
                   <button
-                    className="inline-flex items-center gap-2 border border-white/20 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
+                    className="inline-flex items-center gap-2 border border-border px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-text transition-colors hover:border-accent-light hover:text-accent-light"
                     type="button"
                     onClick={refresh}
                   >
@@ -322,28 +402,61 @@ export default function MatchDetailView({ id }: { id: string }) {
           </section>
         </div>
 
-        {/* Faixa 2 — Escalações em largura total (12 colunas). */}
+        {/* Faixa 2 — Escalações em largura total (12 colunas): campo
+            espelhado com fotos quando dá para posicionar (formationPlace
+            da fonte), senão a lista por time. Nunca inventa formação. */}
         <section id="match-lineups" className="match-section match-lineups-band" aria-label="Escalações">
           <WidgetHeading
             eyebrow="Quem entra em campo"
             title={lineupCount > 0 ? <>Escalações · {lineupCount} titulares</> : 'Escalações'}
           />
-          {lineups ? (
-            <LineupComparison
-              homeName={match.homeTeam?.name ?? 'Mandante'}
-              awayName={match.awayTeam?.name ?? 'Visitante'}
-              homeLogo={match.homeTeam?.logo}
-              awayLogo={match.awayTeam?.logo}
-              lineups={lineups}
-              side={lineupSide}
-              onSideChange={setLineupSide}
-            />
+          {displayLineups ? (
+            <>
+              {canShowPitch(displayLineups) && (
+                <div className="segmented lineup-view-toggle" role="group" aria-label="Visualização das escalações">
+                  <button
+                    type="button"
+                    className={`segmented-btn ${lineupView === 'pitch' ? 'active' : ''}`}
+                    onClick={() => setLineupView('pitch')}
+                    aria-pressed={lineupView === 'pitch'}
+                  >
+                    Campo
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-btn ${lineupView === 'list' ? 'active' : ''}`}
+                    onClick={() => setLineupView('list')}
+                    aria-pressed={lineupView === 'list'}
+                  >
+                    Lista
+                  </button>
+                </div>
+              )}
+              {lineupView === 'pitch' && canShowPitch(displayLineups) ? (
+                <LineupPitch
+                  lineups={displayLineups}
+                  homeName={match.homeTeam?.name ?? 'Mandante'}
+                  awayName={match.awayTeam?.name ?? 'Visitante'}
+                  incidents={displayIncidents}
+                />
+              ) : (
+                <LineupComparison
+                  homeName={match.homeTeam?.name ?? 'Mandante'}
+                  awayName={match.awayTeam?.name ?? 'Visitante'}
+                  homeLogo={match.homeTeam?.logo}
+                  awayLogo={match.awayTeam?.logo}
+                  lineups={displayLineups}
+                  side={lineupSide}
+                  onSideChange={setLineupSide}
+                />
+              )}
+            </>
           ) : (
             <EmptyState
               title="Escalações indisponíveis"
               action={
                 <button
-                  className="inline-flex items-center gap-2 border border-white/20 px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
+                  className="inline-flex items-center gap-2 border border-border px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-text transition-colors hover:border-accent-light hover:text-accent-light"
                   type="button"
                   onClick={refresh}
                 >
@@ -376,6 +489,20 @@ export default function MatchDetailView({ id }: { id: string }) {
           <section id="match-about" className="match-section match-context match-context-wide" aria-label="Contexto da partida">
             <WidgetHeading eyebrow="Contexto" title="Sobre o jogo" />
             <MatchContextFields match={match} />
+          </section>
+        )}
+
+        {/* Confrontos anteriores (§11.6): só existe com dado Sofascore real. */}
+        {sofa.h2h && sofa.h2h.length > 0 && (
+          <section id="match-h2h" className="match-section" aria-label="Confrontos anteriores">
+            <WidgetHeading eyebrow="Histórico" title="Confrontos anteriores" />
+            <MatchH2H
+              events={sofa.h2h}
+              homeName={match.homeTeam?.name ?? 'Mandante'}
+              awayName={match.awayTeam?.name ?? 'Visitante'}
+              homeShort={match.homeTeam?.shortName}
+              awayShort={match.awayTeam?.shortName}
+            />
           </section>
         )}
       </div>

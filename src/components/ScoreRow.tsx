@@ -1,93 +1,135 @@
 import { useState } from 'react';
-import { ArrowRight, ChevronDown } from 'lucide-react';
-import type { Incident, Match } from '../types';
-import { getMatchIncidents } from '../lib/api';
-import { isLive, score, statusLabel } from '../lib/format';
-import { getLocalizedIncident } from '../utils/sportsTranslator';
+import { Star } from 'lucide-react';
+import type { Match } from '../types';
+import { formatTime, isFinished, isLive } from '../lib/format';
+import { followPushMatch } from '../lib/api';
+import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import { TeamLogo } from './ui';
 
+/** Selo de período (só com dado de status; sem dado, sem selo — nunca inventar). */
+function periodBadge(status: Match['status']): string | null {
+  switch (status) {
+    case '1st_half':
+      return '1ºT';
+    case '2nd_half':
+      return '2ºT';
+    case 'halftime':
+      return 'INT';
+    case 'extratime':
+      return 'PROR';
+    case 'penalties':
+      return 'PÊN';
+    default:
+      return null;
+  }
+}
+
 /**
- * Linha densa de jogo expansível (substitui LiveMatchRow e MatchCard
- * nas listas): minuto, escudos, nomes, placar. Tocar expande e mostra
- * os últimos 3 eventos da partida (dado real) + link "Ver jogo".
- * Gol nos últimos 5 min ganha destaque com borda lateral de acento.
+ * Linha de jogo v2 (§2.1, Sofascore §8.1): ~56px, 2 linhas de time,
+ * placar em 2 linhas em negrito (o elemento mais pesado da linha),
+ * minuto vermelho ao vivo + selo de período, estrela de favorito no
+ * extremo direito. Clicar abre o `MatchSummaryPanel` — a expansão
+ * inline morreu. A estrela é um botão separado (não abre o painel).
+ * Gol nos últimos 5 min mantém o destaque com borda lateral de acento.
  */
-export default function ScoreRow({ match }: { match: Match }) {
-  const [expanded, setExpanded] = useState(false);
-  const [incidents, setIncidents] = useState<Incident[] | null>(null);
-  const [loadingIncidents, setLoadingIncidents] = useState(false);
+export default function ScoreRow({ match, onOpen }: { match: Match; onOpen?: (match: Match) => void }) {
+  const [followed, setFollowed] = useState(() => loadFollowedMatches().includes(String(match.id)));
 
   const live = isLive(match);
+  const finished = isFinished(match);
+  const homeScore = match.homeScore?.current;
+  const awayScore = match.awayScore?.current;
+  const winner: 'home' | 'away' | null =
+    finished && homeScore !== undefined && awayScore !== undefined
+      ? homeScore > awayScore
+        ? 'home'
+        : awayScore > homeScore
+          ? 'away'
+          : null
+      : null;
+
   const recentGoal =
     live &&
     match.lastGoalTeam &&
     match.lastGoalTimestamp &&
     Date.now() - match.lastGoalTimestamp * (match.lastGoalTimestamp < 1_000_000_000_000 ? 1000 : 1) < 5 * 60 * 1000;
 
-  const toggle = () => {
-    const next = !expanded;
-    setExpanded(next);
-    if (next && incidents === null && !loadingIncidents) {
-      setLoadingIncidents(true);
-      getMatchIncidents(match.id)
-        .then((list) => {
-          const sorted = [...list].sort((a, b) => b.time - a.time || (b.addedTime ?? 0) - (a.addedTime ?? 0));
-          setIncidents(sorted.slice(0, 3));
-        })
-        .catch(() => setIncidents([]))
-        .finally(() => setLoadingIncidents(false));
+  const minuteLabel = live
+    ? typeof match.minute === 'string' && match.minute
+      ? match.minute
+      : match.minute
+        ? `${match.minute}'`
+        : 'AO VIVO'
+    : finished
+      ? 'Fim'
+      : formatTime(match.startTimestamp);
+  const period = live ? periodBadge(match.status) : null;
+
+  const open = () => {
+    if (onOpen) onOpen(match);
+    else window.location.href = `/jogo/${encodeURIComponent(String(match.id))}`;
+  };
+
+  const toggleFollow = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const next = !followed;
+    setFollowed(next);
+    const list = loadFollowedMatches();
+    saveFollowedMatches(next ? [...new Set([...list, String(match.id)])] : list.filter((x) => x !== String(match.id)));
+    if (next) {
+      try {
+        const endpoint = await getPushEndpoint();
+        if (endpoint) await followPushMatch(endpoint, match.id);
+      } catch {
+        /* salvo localmente; o push sincroniza quando ativado */
+      }
     }
   };
 
+  const scoreText =
+    live || finished
+      ? `${homeScore ?? '–'} x ${awayScore ?? '–'}`
+      : `às ${formatTime(match.startTimestamp)}`;
+  const ariaLabel = `${match.homeTeam?.name ?? ''} ${scoreText} ${match.awayTeam?.name ?? ''}, ${minuteLabel}${live ? ', ao vivo' : ''} — abrir resumo`;
+
   return (
     <div className={`score-row ${recentGoal ? 'recent-goal' : ''}`}>
-      <button type="button" className="score-row-head" onClick={toggle} aria-expanded={expanded}>
-        <span className={`score-row-minute ${live ? '' : 'not-live'}`}>
-          {live && <i aria-hidden="true" />}
-          {statusLabel(match)}
+      <button type="button" className="score-row-head" onClick={open} aria-label={ariaLabel}>
+        <span className="score-row-time">
+          <span className={`score-row-minute ${live ? '' : 'not-live'}`}>
+            {live && <i aria-hidden="true" />}
+            {minuteLabel}
+          </span>
+          {period && <span className="score-row-period">{period}</span>}
         </span>
-        <span className="score-row-team">
-          <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} size={24} />
-          <b>{match.homeTeam?.name}</b>
+        <span className="score-row-teams">
+          <span className={`score-row-team ${winner === 'home' ? 'winner' : ''}`}>
+            <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} size={20} />
+            <b>{match.homeTeam?.name}</b>
+          </span>
+          <span className={`score-row-team ${winner === 'away' ? 'winner' : ''}`}>
+            <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} size={20} />
+            <b>{match.awayTeam?.name}</b>
+          </span>
         </span>
-        <strong className="score-row-score">{score(match)}</strong>
-        <span className="score-row-team away">
-          <b>{match.awayTeam?.name}</b>
-          <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} size={24} />
+        <span className="score-row-scores">
+          <b className={live ? 'live' : winner === 'home' ? 'winner' : finished ? '' : 'future'}>
+            {live || finished ? (homeScore ?? '–') : '–'}
+          </b>
+          <b className={live ? 'live' : winner === 'away' ? 'winner' : finished ? '' : 'future'}>
+            {live || finished ? (awayScore ?? '–') : '–'}
+          </b>
         </span>
-        <ChevronDown size={15} className={`score-row-chevron ${expanded ? 'open' : ''}`} aria-hidden="true" />
       </button>
-      {expanded && (
-        <div className="score-row-detail">
-          {loadingIncidents ? (
-            <p className="score-row-detail-loading">Carregando os últimos lances…</p>
-          ) : incidents && incidents.length > 0 ? (
-            <ul className="score-row-events">
-              {incidents.map((inc) => {
-                const localized = getLocalizedIncident(inc, match.homeTeam?.name ?? '', match.awayTeam?.name ?? '');
-                return (
-                  <li key={String(inc.id)}>
-                    <b>
-                      {inc.time}'{inc.addedTime ? `+${inc.addedTime}` : ''}
-                    </b>
-                    <span>{localized.actionTitle}</span>
-                    {inc.type === 'goal' && inc.homeScore !== undefined && (
-                      <strong>
-                        {inc.homeScore} x {inc.awayScore}
-                      </strong>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="score-row-detail-loading">Nenhum lance registrado ainda para esta partida.</p>
-          )}
-          <a className="text-link" href={`/jogo/${encodeURIComponent(String(match.id))}`}>
-            Ver jogo <ArrowRight size={13} />
-          </a>
-        </div>
-      )}
+      <button
+        type="button"
+        className={`score-row-star ${followed ? 'active' : ''}`}
+        onClick={toggleFollow}
+        aria-label={followed ? `Deixar de acompanhar ${match.homeTeam?.name} x ${match.awayTeam?.name}` : `Acompanhar ${match.homeTeam?.name} x ${match.awayTeam?.name}`}
+        aria-pressed={followed}
+      >
+        <Star size={16} fill={followed ? 'currentColor' : 'none'} />
+      </button>
     </div>
   );
 }

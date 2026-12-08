@@ -16,18 +16,18 @@ export default function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-[#0D1738] px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-bg-deep px-6 py-10 text-center">
       <span
-        className="mb-1 grid h-11 w-11 place-items-center rounded-full border border-white/15 text-[#7A73FF]"
+        className="mb-1 grid h-11 w-11 place-items-center rounded-full border border-border text-accent-light"
         aria-hidden="true"
       >
         <Inbox size={20} />
       </span>
-      <span className="font-mono text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#8A8F98]">
+      <span className="font-mono text-[11px] font-extrabold uppercase tracking-[0.2em] text-text-muted">
         New Sports
       </span>
-      <h3 className="font-sans text-lg font-extrabold text-[#F7F8F8]">{title}</h3>
-      <p className="max-w-[46ch] text-[13px] leading-relaxed text-[#D0D6E0]">{children}</p>
+      <h3 className="font-sans text-lg font-extrabold text-text">{title}</h3>
+      <p className="max-w-[46ch] text-[13px] leading-relaxed text-text-secondary">{children}</p>
       {action ? <div className="mt-3 flex flex-wrap justify-center gap-2">{action}</div> : null}
     </div>
   );

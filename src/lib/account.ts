@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { UserNotificationPreferences } from '../types';
 import { DEFAULT_PREFS, loadFollowedTeams, loadPrefs, PUSH_PREFS_KEY } from './push';
+import { isThemeChoice, type ThemeChoice } from './theme';
 
 /**
  * Dados da conta (tabelas da migration 002_auth_tables.sql, já aplicada,
@@ -120,6 +121,34 @@ export async function saveAccountPrefs(
   if (error) throw error;
 }
 
+/* ---------------- tema (migração 003, coluna `theme` em user_prefs) ---------------- */
+
+/**
+ * Lê o tema da conta (a mesma linha de `user_prefs`). `select('*')`
+ * não quebra quando a coluna ainda não existe (a linha só não traz o
+ * campo) — sem a 003 aplicada, devolve null e o tema fica só em
+ * localStorage, sem erro.
+ */
+export async function loadAccountTheme(client: SupabaseClient, userId: string): Promise<ThemeChoice | null> {
+  const { data, error } = await client.from('user_prefs').select('*').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  const theme = (data as Record<string, unknown> | null)?.theme;
+  return isThemeChoice(theme) ? theme : null;
+}
+
+/**
+ * Salva o tema na conta (upsert na linha de `user_prefs`, sem tocar
+ * nas colunas de preferências). Se a coluna não existir (003 não
+ * aplicada), o upsert falha e quem chama ignora — o localStorage
+ * continua sendo a fonte.
+ */
+export async function saveAccountTheme(client: SupabaseClient, userId: string, theme: ThemeChoice): Promise<void> {
+  const { error } = await client
+    .from('user_prefs')
+    .upsert({ user_id: userId, theme, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
 export interface MigrationResult {
   /** Quantos times locais foram enviados para a conta (união com os da conta). */
   teamsMigrated: number;
@@ -164,6 +193,8 @@ export interface AccountData {
   prefs: UserNotificationPreferences;
   /** true quando a linha de preferências já existia na conta. */
   prefsFromAccount: boolean;
+  /** Tema salvo na conta (migração 003); null sem linha ou sem coluna. */
+  theme: ThemeChoice | null;
 }
 
 /**
@@ -173,9 +204,10 @@ export interface AccountData {
  */
 export async function loadAccountData(client: SupabaseClient, userId: string): Promise<AccountData> {
   await migrateLocalToAccount(client, userId);
-  const [teams, prefs] = await Promise.all([
+  const [teams, prefs, theme] = await Promise.all([
     loadAccountTeams(client, userId),
     loadAccountPrefs(client, userId),
+    loadAccountTheme(client, userId).catch(() => null as ThemeChoice | null),
   ]);
-  return { teams, prefs: prefs ?? loadPrefs(), prefsFromAccount: prefs !== null };
+  return { teams, prefs: prefs ?? loadPrefs(), prefsFromAccount: prefs !== null, theme };
 }

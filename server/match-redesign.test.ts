@@ -219,10 +219,14 @@ describe('MatchDetailView — ações e estrutura da grade nova', () => {
   });
   it('título das escalações traz a contagem real de titulares', () => {
     assert.ok(code.includes('titulares'), 'contagem de titulares sumiu do título');
-    assert.ok(code.includes('lineups.home.starting.length + lineups.away.starting.length'), 'contagem não é dado real');
+    assert.ok(code.includes('displayLineups.home.starting.length + displayLineups.away.starting.length'), 'contagem não é dado real');
   });
   it('placar-herói sem props de refresh; polling de 15s mantido', () => {
-    assert.ok(code.includes('<ScoreHeader match={match} />'), 'ScoreHeader ainda recebe onRefresh');
+    // Redesign v2 (§5.2): o herói recebe os incidentes para a linha
+    // de gols em texto cinza — sem onRefresh (nunca teve, não volta).
+    // displayIncidents = união ESPN + Sofascore (§11.6).
+    assert.ok(code.includes('<ScoreHeader match={match} incidents={displayIncidents} />'), 'ScoreHeader perdeu a linha de gols (incidents)');
+    assert.ok(!code.includes('onRefresh'), 'ScoreHeader voltou a receber onRefresh');
     assert.ok(code.includes('setInterval(fetchData, 15000)'), 'polling de 15s sumiu');
     assert.ok(code.includes('live={isLive(match)}'), 'estado ao vivo não chega à timeline');
   });

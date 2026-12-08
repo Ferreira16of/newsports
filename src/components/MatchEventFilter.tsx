@@ -5,15 +5,16 @@ import type { IncidentFilter } from '../lib/match';
  * colorida por tipo + rótulo + contagem. Filtro local sobre os
  * incidentes já carregados — não recarrega nada.
  *
- * Cores semânticas, não de marca: gol = acento #635BFF, cartões =
- * âmbar #F5C518, substituição = #8A8F98, outros = #9ECBFF.
+ * Cores semânticas, não de marca: gol = acento, cartões = âmbar,
+ * substituição = texto secundário, outros = rótulo de acento — todas
+ * via tokens de tema (var(--color-*)), nunca hex fixo.
  */
 const FILTERS: Array<{ key: IncidentFilter; label: string; dot: string }> = [
-  { key: 'all', label: 'Todos', dot: '#7A73FF' },
-  { key: 'goals', label: 'Gols', dot: '#635BFF' },
-  { key: 'cards', label: 'Cartões', dot: '#F5C518' },
-  { key: 'substitutions', label: 'Substituições', dot: '#8A8F98' },
-  { key: 'others', label: 'Outros', dot: '#9ECBFF' },
+  { key: 'all', label: 'Todos', dot: 'var(--color-accent-light)' },
+  { key: 'goals', label: 'Gols', dot: 'var(--color-accent)' },
+  { key: 'cards', label: 'Cartões', dot: 'var(--color-amber)' },
+  { key: 'substitutions', label: 'Substituições', dot: 'var(--color-text-muted)' },
+  { key: 'others', label: 'Outros', dot: 'var(--color-accent-label)' },
 ];
 
 export default function MatchEventFilter({

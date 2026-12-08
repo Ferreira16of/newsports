@@ -127,6 +127,27 @@ describe('parseSofascoreStatistics', () => {
     assert.equal(parseSofascoreStatistics({ statistics: [] }), null);
     assert.equal(parseSofascoreStatistics({}), null);
   });
+  it('§3.1: casa "Passes" (não só "Total passes") e "Accurate passes" sem %', () => {
+    const parsed = parseSofascoreStatistics({
+      statistics: [
+        {
+          period: 'ALL',
+          groups: [
+            {
+              groupName: 'Passes',
+              statisticsItems: [
+                { name: 'Passes', home: '98', away: '107' },
+                { name: 'Accurate passes', home: '83', away: '91' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    assert.ok(parsed);
+    assert.deepEqual(parsed.passes, [98, 107]);
+    assert.deepEqual(parsed.passAccuracy, [83, 91]);
+  });
 });
 
 describe('parseSofascoreLineups', () => {
@@ -148,6 +169,22 @@ describe('parseSofascoreLineups', () => {
     assert.equal(parsed.home.starting[1].position, 'A');
     assert.equal(parsed.home.bench.length, 1);
     assert.equal(parseSofascoreLineups({ home: {} }), null);
+  });
+  it('§3.1: lê shirtNumber (number) e ignora jerseyNumber string', () => {
+    const parsed = parseSofascoreLineups({
+      home: {
+        formation: '4-3-3',
+        players: [
+          // Formato real: jerseyNumber é string, o número está em shirtNumber.
+          { player: { id: 149479, name: 'Arild Østbø', position: 'G' }, jerseyNumber: '1', shirtNumber: 1, substitute: false },
+          { player: { id: 999, name: 'Sem shirt', position: 'D' }, jerseyNumber: '27', substitute: false },
+        ],
+      },
+      away: { formation: '4-4-2', players: [] },
+    });
+    assert.ok(parsed);
+    assert.equal(parsed.home.starting[0].number, 1);
+    assert.equal(parsed.home.starting[1].number, 27);
   });
 });
 

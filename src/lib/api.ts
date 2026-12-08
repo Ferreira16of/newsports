@@ -8,6 +8,7 @@ import type {
   MatchStats,
   QuickNote,
 } from '../types';
+import { deriveFormation } from './match';
 
 export const ADMIN_TOKEN_KEY = 'ns-admin-token';
 
@@ -239,6 +240,9 @@ function normalizeLineupPlayer(raw: Record<string, unknown>): LineupPlayer {
             ? 'A'
             : 'M';
   const player = (raw.player ?? raw) as Record<string, unknown>;
+  const placeRaw = raw.formationPlace ?? player.formationPlace;
+  const placeNum = typeof placeRaw === 'number' ? placeRaw : parseInt(String(placeRaw ?? ''), 10);
+  const abbrRaw = raw.positionAbbr ?? player.positionAbbr ?? raw.position;
   return {
     id: (player.id as number | string) ?? (raw.id as number | string) ?? Math.random().toString(36).slice(2),
     name: String(player.name ?? raw.name ?? 'Jogador'),
@@ -246,6 +250,10 @@ function normalizeLineupPlayer(raw: Record<string, unknown>): LineupPlayer {
     position,
     rating: player.rating !== undefined ? Number(player.rating) : undefined,
     captain: Boolean(player.captain ?? raw.captain),
+    // formationPlace + abreviação crua seguem adiante para o campo de
+    // escalações (§5.5); sem eles, o campo cai para o fallback de lista.
+    ...(Number.isFinite(placeNum) ? { formationPlace: placeNum } : {}),
+    ...(typeof abbrRaw === 'string' && abbrRaw.trim() ? { positionAbbr: abbrRaw.trim().toUpperCase() } : {}),
   };
 }
 
@@ -260,12 +268,18 @@ function normalizeSide(raw: unknown): MatchLineups['home'] {
     const sub = Boolean(p.substitute ?? p.isSubstitute);
     (sub ? bench : starting).push(normalizeLineupPlayer(p));
   }
-  return {
+  const side: MatchLineups['home'] = {
     formation: String(obj.formation ?? ''),
     starting: starting.length ? starting : (Array.isArray(obj.starting) ? (obj.starting as Array<Record<string, unknown>>).map(normalizeLineupPlayer) : []),
     bench: bench.length ? bench : (Array.isArray(obj.bench) ? (obj.bench as Array<Record<string, unknown>>).map(normalizeLineupPlayer) : []),
     coach: typeof obj.coach === 'string' ? obj.coach : (obj.coach as { name?: string } | undefined)?.name,
   };
+  // A ESPN não dá a string "4-3-3": a formação é derivada da contagem
+  // D/M/F dos titulares (§5.5.1) — nunca inventada. Com formação da
+  // fonte (Sofascore), ela vence; sem ela, a derivada; sem fechar a
+  // contagem, o selo some.
+  if (!side.formation) side.formation = deriveFormation(side.starting);
+  return side;
 }
 
 function normalizeLineups(raw: unknown): MatchLineups | null {

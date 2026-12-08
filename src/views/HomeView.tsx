@@ -4,11 +4,17 @@ import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getCalendar, getNotes } from '../lib/api';
 import { formatDateLong, greeting, isLive, timeAgo, todayStr } from '../lib/format';
 import { buildHomeFeed } from '../lib/home';
+import { weekWindow } from '../lib/dateNav';
+import { loadFollowedTeams } from '../lib/push';
 import { navigate } from '../lib/router';
 import CompetitionChips, { type ChipItem } from '../components/CompetitionChips';
 import DayStrip, { type DayStripDay } from '../components/DayStrip';
+import FeaturedStrip, { buildFeaturedStrip } from '../components/FeaturedStrip';
 import FeedTimeline from '../components/FeedTimeline';
 import LiveHub from '../components/LiveHub';
+import MatchSummaryPanel from '../components/MatchSummaryPanel';
+import TodayNumbers from '../components/TodayNumbers';
+import WeekList from '../components/WeekList';
 import WidgetHeading from '../components/WidgetHeading';
 import { Empty } from '../components/ui';
 
@@ -23,20 +29,23 @@ const CHIP_FILTERS: Record<string, { articleCategory?: Article['category']; note
 };
 
 /**
- * Home. O ao vivo vem do App (única fonte de verdade, a mesma da
- * sidebar/rail/tab bar e do /ao-vivo) via prop — a view NÃO busca
- * ao vivo por conta própria: numa falha transitória o fetch próprio
- * zerava o hub enquanto a sidebar mantinha 5 jogos (defeito 4).
+ * Home v2 (§2): saudação + FeaturedStrip fino + hub v2 (abas de modo,
+ * DateNav, pílulas com contagem, grupos v2) + círculos de competição +
+ * feed único cronológico + "Navegar por data". O rail (só ≥1280px)
+ * tem "Hoje em números", "Plantão", "Competições fixadas" e "Sua
+ * semana" (lista hierárquica de 7 dias). Clicar numa linha abre o
+ * painel lateral de resumo do jogo.
  */
 export default function HomeView({ live }: { live: Match[] }) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [notes, setNotes] = useState<QuickNote[]>([]);
-  const [today, setToday] = useState<Match[]>([]);
-  const [tomorrow, setTomorrow] = useState<Match[]>([]);
-  const [dayCounts, setDayCounts] = useState<Record<string, { count: number; hasLive: boolean }>>({});
+  const [weekMaps, setWeekMaps] = useState<Record<string, Match[]>>({});
+  const [hubDate, setHubDate] = useState(todayStr());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [chip, setChip] = useState('todas');
+  const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
+  const followedTeams = useMemo(() => loadFollowedTeams(), []);
 
   // Notícias e notas: carregam uma vez.
   useEffect(() => {
@@ -61,59 +70,44 @@ export default function HomeView({ live }: { live: Match[] }) {
     };
   }, []);
 
-  // Hoje/amanhã (calendário): refresh a cada 15s. O ao vivo NÃO é
-  // buscado aqui — vem do App via prop (única fonte de verdade).
+  // Calendários da janela de 7 dias centrada na data do hub (contagens
+  // da faixa, pontos do calendário mensal e números de hoje).
   useEffect(() => {
     let active = true;
-    const loadMatches = async () => {
-      try {
-        const [t, tm] = await Promise.all([
-          getCalendar(todayStr()).catch(() => [] as Match[]),
-          getCalendar(todayStr(1)).catch(() => [] as Match[]),
-        ]);
-        if (!active) return;
-        setToday(t);
-        setTomorrow(tm);
-      } catch {
-        /* mantém o último placar */
-      }
-    };
-    void loadMatches();
-    const timer = window.setInterval(loadMatches, 15000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  // Contagem de jogos dos próximos 7 dias (faixa de próximos jogos).
-  useEffect(() => {
-    let active = true;
-    const days = Array.from({ length: 7 }, (_, i) => todayStr(i));
+    const days = weekWindow(hubDate);
     void Promise.all(
       days.map((d) =>
         getCalendar(d)
-          .then((list) => ({ date: d, count: list.length, hasLive: list.some(isLive) }))
-          .catch(() => ({ date: d, count: 0, hasLive: false })),
+          .then((list) => ({ date: d, list }))
+          .catch(() => ({ date: d, list: [] as Match[] })),
       ),
     ).then((results) => {
       if (!active) return;
-      const map: Record<string, { count: number; hasLive: boolean }> = {};
-      for (const r of results) map[r.date] = { count: r.count, hasLive: r.hasLive };
-      setDayCounts(map);
+      const map: Record<string, Match[]> = {};
+      for (const r of results) map[r.date] = r.list;
+      setWeekMaps(map);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [hubDate]);
 
   const stripDays: DayStripDay[] = useMemo(
     () =>
-      Array.from({ length: 7 }, (_, i) => {
-        const date = todayStr(i);
-        return { date, count: dayCounts[date]?.count, hasLive: dayCounts[date]?.hasLive };
+      weekWindow(hubDate).map((date) => {
+        const list = weekMaps[date];
+        return { date, count: list ? list.length : undefined, hasLive: list ? list.some(isLive) : false };
       }),
-    [dayCounts],
+    [hubDate, weekMaps],
+  );
+
+  const todayMatches = weekMaps[todayStr()] ?? [];
+  const featured = useMemo(() => buildFeaturedStrip(live, todayMatches), [live, todayMatches]);
+  const followedToday = useMemo(
+    () =>
+      todayMatches.filter((m) => followedTeams.includes(m.homeTeam?.name ?? '') || followedTeams.includes(m.awayTeam?.name ?? ''))
+        .length,
+    [todayMatches, followedTeams],
   );
 
   // Círculos de competição: só competições com conteúdo real.
@@ -170,8 +164,11 @@ export default function HomeView({ live }: { live: Match[] }) {
           </p>
         )}
 
-        {/* LIVE HUB — primeiro e maior: o placar é o conteúdo principal. */}
-        <LiveHub live={live} today={today} tomorrow={tomorrow} loading={loading} />
+        {/* Faixa fina de destaques: ao vivo primeiro, depois os próximos de hoje. */}
+        <FeaturedStrip matches={featured} onOpen={setSelectedMatch} />
+
+        {/* LIVE HUB v2 — primeiro e maior: o placar é o conteúdo principal. */}
+        <LiveHub live={live} hubDate={hubDate} onHubDateChange={setHubDate} weekMaps={weekMaps} onOpenMatch={setSelectedMatch} />
 
         {/* Fileira de círculos de competição (Eventbrite). */}
         <CompetitionChips items={chipItems} active={chip} onSelect={setChip} />
@@ -209,25 +206,28 @@ export default function HomeView({ live }: { live: Match[] }) {
           </div>
         </section>
 
-        {/* Faixa de próximos jogos (substitui o schedule-callout). */}
-        <section className="home-days" aria-label="Próximos jogos">
-          <WidgetHeading eyebrow="Próximos jogos" title="A rodada segue" />
-          <DayStrip
-            days={stripDays}
-            selected={todayStr()}
-            onSelect={(date) => navigate(`/calendario?data=${date}`)}
-          />
+        {/* Navegar por data (Todoist): faixa de 7 dias → calendário. */}
+        <section className="home-days" aria-label="Navegar por data">
+          <WidgetHeading eyebrow="Navegar por data" title="A rodada segue" />
+          <DayStrip days={stripDays} selected={hubDate} onSelect={(date) => navigate(`/calendario?data=${date}`)} />
         </section>
       </div>
 
-      {/* Rail direito de widgets (desktop, sticky). */}
+      {/* Rail direito de widgets (só ≥1280px, sticky). */}
       <aside className="home-rail" aria-label="Widgets">
         <section className="widget">
+          <WidgetHeading eyebrow="Hoje" title="Hoje em números" />
+          <TodayNumbers
+            liveNow={live.length}
+            todayTotal={weekMaps[todayStr()] ? weekMaps[todayStr()].length : undefined}
+            followedToday={followedToday}
+          />
+        </section>
+
+        <section className="widget">
           <WidgetHeading eyebrow="Próximos jogos" title="Sua semana" />
-          <DayStrip
-            days={stripDays.slice(0, 3)}
-            selected={todayStr()}
-            vertical
+          <WeekList
+            days={stripDays.map((d) => ({ date: d.date, count: d.count, hasLive: d.hasLive }))}
             onSelect={(date) => navigate(`/calendario?data=${date}`)}
           />
         </section>
@@ -275,6 +275,8 @@ export default function HomeView({ live }: { live: Match[] }) {
           )}
         </section>
       </aside>
+
+      <MatchSummaryPanel match={selectedMatch} onClose={() => setSelectedMatch(null)} />
     </div>
   );
 }

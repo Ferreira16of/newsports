@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Match } from '../types';
 import { getCalendar } from '../lib/api';
 import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
-import { dateLabel, isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
+import { isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
+import { weekWindow } from '../lib/dateNav';
 import { loadFollowedTeams } from '../lib/push';
 import { Empty } from '../components/ui';
-import DayStrip, { type DayStripDay } from '../components/DayStrip';
+import DateNav from '../components/DateNav';
 import DayListRow from '../components/DayListRow';
+import MatchSummaryPanel from '../components/MatchSummaryPanel';
+import WeekList from '../components/WeekList';
 import WidgetHeading from '../components/WidgetHeading';
+import type { DayStripDay } from '../components/DayStrip';
 
 type StatusFilter = 'ALL' | 'LIVE' | 'FINISHED' | 'SCHEDULED';
 
@@ -19,9 +22,10 @@ function readDateParam(): string {
 }
 
 /**
- * Calendário como lista vertical de dias (Craft): DayStrip sticky +
- * segmented de status + DayListRows (tile de data + linhas densas) +
- * "Mostrar dias anteriores" / "Carregar mais dias" + rail "Sua semana".
+ * Calendário v2 (§6, Craft): DateNav unificada (setas + "Hoje" +
+ * calendário mensal + faixa de 7 dias) + segmented de status +
+ * DayListRows com grupos v2 e painel lateral + rail "Sua semana" como
+ * lista hierárquica de 7 dias. O input nativo de data continua.
  */
 export default function CalendarView() {
   const [anchor, setAnchor] = useState(readDateParam());
@@ -32,6 +36,8 @@ export default function CalendarView() {
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [followedCount, setFollowedCount] = useState(0);
+  const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
+  const followedTeams = useMemo(() => loadFollowedTeams(), []);
 
   // Sincroniza com ?data= quando a navegação muda (home, DayStrip).
   useEffect(() => {
@@ -40,11 +46,11 @@ export default function CalendarView() {
     return () => window.removeEventListener('popstate', sync);
   }, []);
 
-  const windowDates = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDate(anchor, i)), [anchor]);
+  const windowDates = useMemo(() => weekWindow(anchor), [anchor]);
 
   useEffect(() => {
-    setFollowedCount(loadFollowedTeams().length);
-  }, []);
+    setFollowedCount(followedTeams.length);
+  }, [followedTeams]);
 
   useEffect(() => {
     let active = true;
@@ -85,14 +91,26 @@ export default function CalendarView() {
   const stripDays: DayStripDay[] = useMemo(
     () =>
       windowDates.map((date) => {
-        const list = days[date] ?? [];
+        const list = days[date];
         // Dia que falhou e não tem dado antigo: contagem desconhecida
         // ("—"), não "0 jogos" — 0 é só para dia que a API confirmou vazio.
-        const unknown = failedDates.includes(date) && list.length === 0;
-        return { date, count: unknown ? undefined : list.length, hasLive: list.some(isLive) };
+        const unknown = failedDates.includes(date) && !list;
+        return { date, count: unknown ? undefined : list?.length, hasLive: list ? list.some(isLive) : false };
       }),
     [windowDates, days, failedDates],
   );
+
+  const dots = useMemo(() => {
+    const out: Record<string, { live?: boolean; followed?: boolean }> = {};
+    for (const [date, list] of Object.entries(days)) {
+      const hasLive = list.some(isLive);
+      const hasFollowed = list.some(
+        (m) => followedTeams.includes(m.homeTeam?.name ?? '') || followedTeams.includes(m.awayTeam?.name ?? ''),
+      );
+      if (hasLive || hasFollowed) out[date] = { live: hasLive, followed: hasFollowed };
+    }
+    return out;
+  }, [days, followedTeams]);
 
   const counts = useMemo(() => {
     const all = windowDates.flatMap((d) => days[d] ?? []);
@@ -119,50 +137,37 @@ export default function CalendarView() {
 
   const weekSummary = useMemo(
     () =>
-      Array.from({ length: 7 }, (_, i) => {
-        const date = shiftDate(todayStr(), i);
-        return { date, count: (days[date] ?? []).length, hasLive: (days[date] ?? []).some(isLive) };
+      windowDates.map((date) => {
+        const list = days[date];
+        return { date, count: list?.length, hasLive: list ? list.some(isLive) : false };
       }),
-    [days],
+    [windowDates, days],
   );
 
   return (
     <div className="calendar-layout">
       <div className="calendar-main">
-        {/* Faixa de dias sticky sob a top bar. */}
-        <div className="calendar-strip-bar">
-          <button
-            type="button"
-            className="icon-button calendar-strip-arrow"
-            aria-label="Semana anterior"
-            onClick={() => selectDay(shiftDate(anchor, -7))}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <div className="calendar-strip-middle">
-            <span className="calendar-month">{dateLabel(anchor).replace(/^\w+,\s*/, '')}</span>
-            <DayStrip days={stripDays} selected={anchor} onSelect={selectDay} />
-          </div>
-          <button
-            type="button"
-            className="icon-button calendar-strip-arrow"
-            aria-label="Próxima semana"
-            onClick={() => selectDay(shiftDate(anchor, 7))}
-          >
-            <ChevronRight size={17} />
-          </button>
-          <label className="calendar-date-picker">
-            Escolher data
-            <input
-              aria-label="Escolher data"
-              type="date"
-              value={anchor}
-              onChange={(e) => {
-                if (e.target.value) selectDay(e.target.value);
-              }}
-            />
-          </label>
-        </div>
+        {/* DateNav unificada (a mesma da home e do /ao-vivo). */}
+        <DateNav
+          selected={anchor}
+          days={stripDays}
+          onSelect={selectDay}
+          onShiftWeek={(dir) => selectDay(shiftDate(anchor, dir * 7))}
+          dots={dots}
+        />
+
+        {/* Input nativo de data (mantido). */}
+        <label className="calendar-date-picker">
+          Escolher data
+          <input
+            aria-label="Escolher data"
+            type="date"
+            value={anchor}
+            onChange={(e) => {
+              if (e.target.value) selectDay(e.target.value);
+            }}
+          />
+        </label>
 
         {/* Segmented de status com contagens. */}
         <div className="segmented calendar-status" role="group" aria-label="Filtrar por status">
@@ -231,7 +236,13 @@ export default function CalendarView() {
         ) : (
           <div className="calendar-list" id="calendar-list">
             {windowDates.map((date) => (
-              <DayListRow key={date} date={date} matches={(days[date] ?? []).filter(filterMatch)} id={`day-${date}`} />
+              <DayListRow
+                key={date}
+                date={date}
+                matches={(days[date] ?? []).filter(filterMatch)}
+                id={`day-${date}`}
+                onOpenMatch={setSelectedMatch}
+              />
             ))}
           </div>
         )}
@@ -241,23 +252,11 @@ export default function CalendarView() {
         </button>
       </div>
 
-      {/* Rail direito (desktop): "Sua semana". */}
+      {/* Rail direito (desktop): "Sua semana" como lista hierárquica. */}
       <aside className="calendar-rail" aria-label="Sua semana">
         <section className="widget">
           <WidgetHeading eyebrow="Próximos 7 dias" title="Sua semana" />
-          <ul className="widget-list">
-            {weekSummary.map((d) => (
-              <li key={d.date}>
-                <a href={`/calendario?data=${d.date}`}>
-                  {dateLabel(d.date)}
-                  <b>
-                    {d.count} {d.count === 1 ? 'jogo' : 'jogos'}
-                    {d.hasLive ? ' · ao vivo' : ''}
-                  </b>
-                </a>
-              </li>
-            ))}
-          </ul>
+          <WeekList days={weekSummary} onSelect={selectDay} />
           {followedCount > 0 && (
             <a className="text-link" href="/meus-times">
               Ver os jogos dos seus {followedCount} {followedCount === 1 ? 'time seguido' : 'times seguidos'} →
@@ -265,6 +264,8 @@ export default function CalendarView() {
           )}
         </section>
       </aside>
+
+      <MatchSummaryPanel match={selectedMatch} onClose={() => setSelectedMatch(null)} />
     </div>
   );
 }

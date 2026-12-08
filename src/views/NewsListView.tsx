@@ -198,10 +198,10 @@ export default function NewsListView() {
 
         {loading ? (
           <div className="mt-6">
-            <div className="mb-3 h-[130px] animate-pulse rounded bg-[#0D1738]" aria-hidden="true" />
-            <div className="mb-3 h-[130px] animate-pulse rounded bg-[#0D1738]" aria-hidden="true" />
-            <div className="mb-3 h-[130px] animate-pulse rounded bg-[#0D1738]" aria-hidden="true" />
-            <p className="mt-4 text-center text-[12px] text-[#8A8F98]">Carregando as notícias…</p>
+            <div className="mb-3 h-[130px] animate-pulse rounded bg-bg-deep" aria-hidden="true" />
+            <div className="mb-3 h-[130px] animate-pulse rounded bg-bg-deep" aria-hidden="true" />
+            <div className="mb-3 h-[130px] animate-pulse rounded bg-bg-deep" aria-hidden="true" />
+            <p className="mt-4 text-center text-[12px] text-text-muted">Carregando as notícias…</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="mt-6">
@@ -209,7 +209,7 @@ export default function NewsListView() {
               title="Nenhuma matéria encontrada"
               action={
                 <button
-                  className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+                  className="inline-flex items-center gap-2 bg-accent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-light"
                   type="button"
                   onClick={clearFilters}
                 >

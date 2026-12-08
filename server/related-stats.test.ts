@@ -125,7 +125,7 @@ describe('StatsDonut — donut de estatísticas (MatchDetailView)', () => {
 
   it('com stats null: a view mostra "Estatísticas indisponíveis" (correto)', () => {
     const code = src('src/views/MatchDetailView.tsx');
-    assert.ok(code.includes('{stats ? ('), 'donut não é condicionado a stats');
+    assert.ok(code.includes('{displayStats ? ('), 'donut não é condicionado a displayStats (ESPN ou Sofascore)');
     assert.ok(code.includes('<StatsDonut'), 'view não usa StatsDonut');
     assert.ok(code.includes('Estatísticas indisponíveis'), 'estado null sem "Estatísticas indisponíveis"');
     assert.ok(code.includes('A fonte não forneceu estatísticas'), 'texto do estado vazio sumiu');

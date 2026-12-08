@@ -225,9 +225,13 @@ describe('fonte única de ao vivo (defeito 4 — home + meus-times)', () => {
       assert.ok(!code.includes('setLive('), `${view} ainda tem estado próprio de ao vivo`);
     }
   });
-  it('HomeView mantém o fetch de calendário (hoje/amanhã); MyTeamsView mantém o de hoje', () => {
-    assert.ok(src('src/views/HomeView.tsx').includes('getCalendar(todayStr())'), 'HomeView perdeu o calendário de hoje');
-    assert.ok(src('src/views/HomeView.tsx').includes('getCalendar(todayStr(1))'), 'HomeView perdeu o calendário de amanhã');
+  it('HomeView mantém o fetch de calendário (janela de 7 dias com hoje); MyTeamsView mantém o de hoje', () => {
+    // Redesign v2 (§2.4): a home busca a janela de 7 dias centrada na
+    // data do hub (weekWindow inclui hoje ±3 dias) em vez de hoje +
+    // amanhã separados — o calendário de hoje continua sendo buscado.
+    const home = src('src/views/HomeView.tsx');
+    assert.ok(home.includes('weekWindow(hubDate)'), 'HomeView perdeu a janela de 7 dias');
+    assert.ok(home.includes('getCalendar(d)'), 'HomeView perdeu o fetch de calendário');
     assert.ok(src('src/views/MyTeamsView.tsx').includes('getCalendar(todayStr())'), 'MyTeamsView perdeu o calendário de hoje');
   });
   it('MyTeamsView mescla o ao vivo do App com o calendário do dia (sem duplicar por id)', () => {

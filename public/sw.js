@@ -1,18 +1,19 @@
 /* New Sports — service worker: push + app shell (nunca cacheia /api) */
-/* v3: bump de cache para forçar a atualização em visitantes recorrentes.
-   A v2 já tinha esse papel no redesign; a v3 entra com os ícones PWA
-   192/512 (any + maskable) no app shell. Mudar CACHE_NAME muda os bytes
+/* v4: bump de cache para forçar a atualização em visitantes recorrentes.
+   A v3 entrava com os ícones PWA 192/512 (any + maskable) no app shell;
+   a v4 entra com o index.html novo (script anti-flash de tema, §9.4) e
+   o logo navy do tema claro no shell. Mudar CACHE_NAME muda os bytes
    deste arquivo, o que faz o navegador instalar o SW novo na próxima
    visita. */
 
-const CACHE_NAME = 'new-sports-v3';
-const APP_SHELL = ['/', '/index.html', '/logo-ns-white.png', '/logo.png', '/logo-badge.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
+const CACHE_NAME = 'new-sports-v4';
+const APP_SHELL = ['/', '/index.html', '/logo-ns-white.png', '/logo-ns-navy.svg', '/logo.png', '/logo-badge.png', '/icon-192.png', '/icon-512.png', '/icon-maskable-192.png', '/icon-maskable-512.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      // 'reload' ignora o cache HTTP: o shell v3 guarda o index.html novo,
+      // 'reload' ignora o cache HTTP: o shell v4 guarda o index.html novo,
       // nunca uma cópia velha que o navegador tenha guardada.
       .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
       .catch(() => undefined)

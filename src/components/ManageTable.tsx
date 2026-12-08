@@ -7,6 +7,12 @@ import { formatDateTime } from '../lib/format';
  * Tabela de Gerenciar (Monday): dois grupos colapsáveis (Matérias /
  * Notas rápidas), cada um uma tabela densa — título, categoria, data,
  * ações (Ver, Excluir) — com busca no topo e contador.
+ *
+ * Cabeçalho de grupo v2 ("mostrados/total" + seta) e pílula de status
+ * Publicado/Rascunho (§4.5). A pílula é sempre "Publicado" aqui: a
+ * tabela lista só o conteúdo já publicado da API — não existe fonte
+ * de rascunho no schema (o "Rascunho" vive só na prévia do editor),
+ * e inventar um estado de rascunho seria dado falso.
  */
 export default function ManageTable({
   articles,
@@ -34,6 +40,7 @@ export default function ManageTable({
     key: string;
     label: string;
     count: number;
+    total: number;
     rows: React.ReactNode;
     empty: string;
   }> = [
@@ -41,11 +48,15 @@ export default function ManageTable({
       key: 'articles',
       label: 'Matérias',
       count: filteredArticles.length,
+      total: articles.length,
       empty: 'Nenhuma matéria publicada ainda.',
       rows: filteredArticles.map((a) => (
         <tr key={a.id}>
           <td className="manage-title">{a.title}</td>
           <td>{a.category}</td>
+          <td>
+            <span className="manage-status-pill">Publicado</span>
+          </td>
           <td className="manage-date">{formatDateTime(a.publishedAt)}</td>
           <td className="manage-actions">
             <a className="btn btn-ghost btn-small" href={`/noticias/${encodeURIComponent(a.slug)}`}>
@@ -67,11 +78,15 @@ export default function ManageTable({
       key: 'notes',
       label: 'Notas rápidas',
       count: filteredNotes.length,
+      total: notes.length,
       empty: 'Nenhuma nota publicada ainda.',
       rows: filteredNotes.map((n) => (
         <tr key={n.id}>
           <td className="manage-title">{n.text}</td>
           <td>{n.category}</td>
+          <td>
+            <span className="manage-status-pill">Publicado</span>
+          </td>
           <td className="manage-date">{formatDateTime(n.publishedAt)}</td>
           <td className="manage-actions">
             <button
@@ -111,7 +126,7 @@ export default function ManageTable({
               aria-expanded={!isCollapsed}
             >
               <ChevronDown size={15} className={isCollapsed ? '' : 'open'} aria-hidden="true" />
-              {g.label} <span>({g.count})</span>
+              {g.label} <span>{g.count}/{g.total}</span>
             </button>
             {!isCollapsed &&
               (g.count === 0 ? (
@@ -123,6 +138,7 @@ export default function ManageTable({
                       <tr>
                         <th>Título</th>
                         <th>Categoria</th>
+                        <th>Status</th>
                         <th>Data</th>
                         <th>Ações</th>
                       </tr>

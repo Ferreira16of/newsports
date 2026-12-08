@@ -281,6 +281,41 @@ describe('sportsProvider.statistics/lineups — id ESPN usa o summary', () => {
     assert.equal(lineups.home.starting[0].name, 'Arild Østbø');
   });
 
+  it('lineups passam formationPlace + positionAbbr adiante (campo espelhado §5.5)', async () => {
+    // O fixture recortado não tem `athlete` — os ids são sintéticos
+    // (espn-home-0); o formationPlace e a abreviação crua vêm do
+    // summary e são o que posiciona o jogador no campo.
+    clearProviderCache();
+    mockSummary({ '401915290': LIVE() });
+    const lineups = await sportsProvider.lineups('espn-401915290');
+    assert.ok(lineups);
+    const gk = lineups.home.starting[0];
+    assert.equal(gk.formationPlace, 1);
+    assert.equal(gk.positionAbbr, 'G');
+    assert.equal(gk.position, 'G');
+    assert.equal(gk.id, 'espn-home-0');
+    const places = lineups.home.starting.map((p) => p.formationPlace).sort((a, b) => (a ?? 0) - (b ?? 0));
+    assert.deepEqual(places, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    assert.ok(lineups.home.starting.every((p) => typeof p.positionAbbr === 'string' && p.positionAbbr.length > 0));
+    assert.ok(lineups.home.bench.every((p) => p.formationPlace === 0));
+  });
+
+  it('lineups com athlete real passam o athlete.id adiante (foto ESPN)', async () => {
+    // O fixture recortado não tem `athlete` (ids sintéticos), mas o
+    // summary ao vivo real traz rosters[].roster[].athlete.id — o
+    // parser precisa passar o id numérico adiante, pois é ele que
+    // monta a URL do headshot. Simula o summary real aqui.
+    const summary = LIVE();
+    const homeRoster = (summary as any).rosters?.[0]?.roster;
+    assert.ok(Array.isArray(homeRoster) && homeRoster.length > 0, 'fixture sem rosters — o teste perde o sentido');
+    homeRoster[0].athlete = { id: '180047', displayName: 'Arild Østbø' };
+    clearProviderCache();
+    mockSummary({ '401915290': summary });
+    const lineups = await sportsProvider.lineups('espn-401915290');
+    assert.ok(lineups);
+    assert.equal(String(lineups.home.starting[0].id), '180047');
+  });
+
   it('statistics + lineups do mesmo jogo fazem UM fetch ao summary (cache compartilhado)', async () => {
     clearProviderCache();
     const counter = { n: 0 };
@@ -378,12 +413,36 @@ describe('rotas /api/match/:id/statistics e /lineups — id ESPN', () => {
     assert.equal(lineups.away.bench.length, 12);
   });
 
-  it('GET /statistics e /lineups (agendado) devolvem null (200)', async () => {
+  it('GET /statistics (agendado) devolve null (200); /lineups devolve null ou a escalação publicada', async () => {
+    // Estatísticas não existem antes do apito — null enquanto o jogo
+    // está agendado. Mas o jogo de exemplo (AEK x Galatasaray,
+    // 2026-12-08 20:00Z) já começou durante a sessão: o teste é
+    // sensível ao estado real — agendado exige null, ao vivo exige
+    // stats com forma válida. (O mesmo aconteceu com o teste de
+    // lineups na rodada anterior: a premissa "agendado" envelhece.)
     clearProviderCache();
-    for (const sub of ['statistics', 'lineups']) {
-      const res = await originalFetch(`${base}/api/match/espn-401915289/${sub}`);
-      assert.equal(res.status, 200);
-      assert.equal(await res.json(), null);
+    const matchRes = await originalFetch(`${base}/api/match/espn-401915289`);
+    assert.equal(matchRes.status, 200);
+    const match = (await matchRes.json()) as { status?: string };
+    const statsRes = await originalFetch(`${base}/api/match/espn-401915289/statistics`);
+    assert.equal(statsRes.status, 200);
+    const stats = (await statsRes.json()) as null | { possession?: [number, number]; shotsTotal?: [number, number] };
+    if (match.status === 'notstarted' || match.status === 'scheduled') {
+      assert.equal(stats, null);
+    } else {
+      assert.ok(stats, 'jogo ao vivo/encerrado sem estatísticas');
+      assert.ok(Array.isArray(stats.possession) && stats.possession.length === 2, 'stats sem posse [casa, fora]');
+      assert.ok(Array.isArray(stats.shotsTotal), 'stats sem finalizações');
+    }
+
+    const lineupsRes = await originalFetch(`${base}/api/match/espn-401915289/lineups`);
+    assert.equal(lineupsRes.status, 200);
+    const lineups = (await lineupsRes.json()) as
+      | null
+      | { home: { starting: unknown[]; bench: unknown[] }; away: { starting: unknown[]; bench: unknown[] } };
+    if (lineups !== null) {
+      assert.equal(lineups.home.starting.length, 11);
+      assert.equal(lineups.away.starting.length, 11);
     }
   });
 

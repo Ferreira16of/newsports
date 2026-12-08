@@ -389,10 +389,10 @@ describe('PWA instalável — manifest + service worker', () => {
     }
   });
 
-  it('sw.js v3: push mostra notificação, fetch existe, cache novo', () => {
+  it('sw.js v4: push mostra notificação, fetch existe, cache novo', () => {
     const sw = readFileSync(join(ROOT, 'public', 'sw.js'), 'utf8');
-    assert.ok(sw.includes("CACHE_NAME = 'new-sports-v3'"), 'SW não está na v3');
-    assert.ok(!sw.includes('new-sports-v2'), 'SW ainda cita o cache v2');
+    assert.ok(sw.includes("CACHE_NAME = 'new-sports-v4'"), 'SW não está na v4');
+    assert.ok(!sw.includes('new-sports-v3'), 'SW ainda cita o cache v3');
     assert.ok(sw.includes("addEventListener('push'"), 'SW sem handler de push');
     assert.ok(sw.includes('showNotification'), 'push não mostra notificação');
     assert.ok(sw.includes("addEventListener('notificationclick'"), 'SW sem handler de clique');

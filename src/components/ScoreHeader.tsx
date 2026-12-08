@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Trophy } from 'lucide-react';
-import type { Match } from '../types';
+import type { Incident, Match } from '../types';
 import { isLive, isScheduled, score, statusLabel } from '../lib/format';
 import { TeamLogo, competitionColor } from './ui';
 
@@ -15,7 +15,7 @@ import { TeamLogo, competitionColor } from './ui';
  * página e a StickyActionBar já têm Atualizar — três botões de
  * refresh na mesma página era ruído.
  */
-export default function ScoreHeader({ match }: { match: Match }) {
+export default function ScoreHeader({ match, incidents = [] }: { match: Match; incidents?: Incident[] }) {
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -37,6 +37,12 @@ export default function ScoreHeader({ match }: { match: Match }) {
 
   const live = isLive(match);
   const short = (name?: string) => (name ?? '').split(/\s+/).slice(0, 2).join(' ');
+  // Gols em texto cinza sob o placar (§5.2, Flashscore): "23' Nome ·
+  // 67' Nome". Só com dado real de incidente — sem gols, sem linha.
+  const goalLines = incidents
+    .filter((i) => i.type === 'goal')
+    .sort((a, b) => a.time - b.time || (a.addedTime ?? 0) - (b.addedTime ?? 0))
+    .map((g) => `${g.time}'${g.addedTime ? `+${g.addedTime}` : ''} ${g.player?.name ?? (g.isHome ? match.homeTeam?.name : match.awayTeam?.name) ?? ''}`);
 
   return (
     <div className="score-header">
@@ -70,6 +76,7 @@ export default function ScoreHeader({ match }: { match: Match }) {
             <small>Visitante</small>
           </div>
         </div>
+        {goalLines.length > 0 && <p className="score-header-goals">⚽ {goalLines.join(' · ')}</p>}
       </section>
 
       <div className={`score-header-compact ${collapsed ? 'visible' : ''}`} aria-hidden={!collapsed}>

@@ -128,12 +128,12 @@ export default function NotificationsPanel() {
       {loading ? (
         <div className="mt-4 grid gap-2">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-[62px] animate-pulse rounded bg-[#0C2E4E]" aria-hidden="true" />
+            <div key={i} className="h-[62px] animate-pulse rounded bg-surface-blue" aria-hidden="true" />
           ))}
-          <p className="mt-2 text-center text-[12px] text-[#8A8F98]">Carregando as notificações…</p>
+          <p className="mt-2 text-center text-[12px] text-text-muted">Carregando as notificações…</p>
         </div>
       ) : error ? (
-        <p className="mt-4 border border-[#ff453a]/40 bg-[#ff453a]/10 px-3.5 py-3 text-[12px] text-[#FFD7D4]" role="status">
+        <p className="inline-alert" role="status" style={{ marginTop: 16 }}>
           {error}
         </p>
       ) : visible.length === 0 ? (
@@ -148,7 +148,7 @@ export default function NotificationsPanel() {
             }
             action={
               <a
-                className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+                className="inline-flex items-center gap-2 bg-accent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-light"
                 href="/meus-times"
               >
                 <Bell size={14} /> Ativar alertas dos meus times

@@ -184,10 +184,10 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
   if (loading) {
     return (
       <div className="mx-auto max-w-[850px]">
-        <div className="mb-4 h-7 w-[180px] animate-pulse rounded bg-[#0D1738]" aria-hidden="true" />
-        <div className="mb-4 h-16 animate-pulse rounded bg-[#0D1738]" aria-hidden="true" />
-        <div className="h-[380px] animate-pulse rounded bg-[#0D1738]" aria-hidden="true" />
-        <p className="mt-4 text-center text-[12px] text-[#8A8F98]">Carregando a matéria…</p>
+        <div className="mb-4 h-7 w-[180px] animate-pulse rounded bg-bg-deep" aria-hidden="true" />
+        <div className="mb-4 h-16 animate-pulse rounded bg-bg-deep" aria-hidden="true" />
+        <div className="h-[380px] animate-pulse rounded bg-bg-deep" aria-hidden="true" />
+        <p className="mt-4 text-center text-[12px] text-text-muted">Carregando a matéria…</p>
       </div>
     );
   }
@@ -199,7 +199,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
           title="Não conseguimos carregar esta matéria"
           action={
             <a
-              className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+              className="inline-flex items-center gap-2 bg-accent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-light"
               href="/noticias"
             >
               Voltar para Notícias
@@ -234,13 +234,13 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
         <span className="mini-header-title">{article.title}</span>
         <span className="mini-header-ring" aria-label={`Leitura: ${Math.round(progress)}%`}>
           <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-            <circle cx="11" cy="11" r={R} fill="none" stroke="rgba(247,248,248,0.15)" strokeWidth="2.5" />
+            <circle cx="11" cy="11" r={R} fill="none" style={{ stroke: 'var(--color-border)' }} strokeWidth="2.5" />
             <circle
               cx="11"
               cy="11"
               r={R}
               fill="none"
-              stroke="#7A73FF"
+              style={{ stroke: 'var(--color-accent-light)' }}
               strokeWidth="2.5"
               strokeDasharray={`${CIRC} ${CIRC}`}
               strokeDashoffset={CIRC * (1 - progress / 100)}
@@ -307,7 +307,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
           </div>
           {article.tags?.length > 0 && (
             <div className="tag-row article-tags">
-              <Tag size={14} className="self-center text-[#8A8F98]" />
+              <Tag size={14} className="self-center text-text-muted" />
               {article.tags.map((t) => (
                 <a
                   key={t}

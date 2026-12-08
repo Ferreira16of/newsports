@@ -439,8 +439,12 @@ export function parseSofascoreStatistics(data: unknown): MatchStats | null {
       else if (name.includes('yellow card')) { stats.yellowCards = pair; seen += 1; }
       else if (name.includes('red card')) { stats.redCards = pair; seen += 1; }
       else if (name.includes('big chance')) { stats.bigChances = pair; seen += 1; }
-      else if (name === 'total passes' || name.includes('total passes')) { stats.passes = pair; seen += 1; }
-      else if (name.includes('accurate passes') && typeof item.home === 'string' && item.home.includes('%')) {
+      // §3.1 da investigação: o item se chama "Passes" (não "Total
+      // passes" — mantido como alias).
+      else if (name === 'passes' || name === 'total passes' || name.includes('total passes')) { stats.passes = pair; seen += 1; }
+      // §3.1: "Accurate passes" vem como "83" (sem %) — aceita número
+      // puro; parseStatValue já remove o '%' quando ele existe.
+      else if (name.includes('accurate passes')) {
         stats.passAccuracy = pair; seen += 1;
       }
     }
@@ -465,10 +469,15 @@ export function parseSofascoreLineups(data: unknown): MatchLineups | null {
     const starting = [];
     const bench = [];
     for (const entry of side.players ?? []) {
+      // §3.1 da investigação: o número está em `shirtNumber` (number);
+      // `jerseyNumber` é string ("1") — lê shirtNumber primeiro e só
+      // depois jerseyNumber (número ou string convertida).
+      const numRaw = (entry as { shirtNumber?: unknown }).shirtNumber ?? entry.jerseyNumber;
+      const num = typeof numRaw === 'number' ? numRaw : parseInt(String(numRaw ?? ''), 10);
       const pl = {
         id: String(entry.player?.id ?? ''),
         name: String(entry.player?.name ?? 'Jogador'),
-        number: typeof entry.jerseyNumber === 'number' ? entry.jerseyNumber : 0,
+        number: Number.isFinite(num) ? num : 0,
         position: pos(entry.player?.position),
       };
       if (entry.substitute === true) bench.push(pl);
@@ -613,16 +622,27 @@ export function parseEspnLineups(summary: unknown): MatchLineups | null {
       const name = String(p?.athlete?.fullName ?? p?.athlete?.displayName ?? p?.name ?? '').trim();
       if (!name) continue;
       const jerseyNum = typeof p?.jersey === 'number' ? p.jersey : parseInt(String(p?.jersey ?? ''), 10);
+      const positionRaw =
+        p?.position && typeof p.position === 'object'
+          ? (p.position as { abbreviation?: unknown }).abbreviation
+          : p?.position;
+      const placeRaw = p?.formationPlace;
+      const placeNum = typeof placeRaw === 'number' ? placeRaw : parseInt(String(placeRaw ?? ''), 10);
       const player: LineupPlayer = {
         id: String(p?.athlete?.id ?? `espn-${homeAway}-${idx}`),
         name,
         number: Number.isFinite(jerseyNum) ? jerseyNum : 0,
-        position: mapEspnPosition(p?.position && typeof p.position === 'object'
-          ? (p.position as { abbreviation?: unknown }).abbreviation
-          : p?.position),
+        position: mapEspnPosition(positionRaw),
+        // formationPlace + abreviação crua seguem adiante: o campo de
+        // escalações posiciona por eles (§5.5 da especificação). O id
+        // do atleta também segue — é o que alimenta a foto ESPN
+        // (headshots) no frontend; ids sintéticos `espn-<lado>-<idx>`
+        // (fixture recortado, sem athlete) nunca viram URL de foto.
+        ...(Number.isFinite(placeNum) ? { formationPlace: placeNum } : {}),
+        ...(typeof positionRaw === 'string' && positionRaw.trim()
+          ? { positionAbbr: positionRaw.trim().toUpperCase() }
+          : {}),
       };
-      const placeRaw = p?.formationPlace;
-      const placeNum = typeof placeRaw === 'number' ? placeRaw : parseInt(String(placeRaw ?? ''), 10);
       places.set(player, Number.isFinite(placeNum) ? placeNum : 99);
       if (p?.starter === true) starting.push(player);
       else bench.push(player);

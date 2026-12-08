@@ -6,24 +6,25 @@ import { slugify } from './format';
  * ArticleDetailView para ser reutilizado pela pré-visualização do
  * editor (/admin) no mesmo layout real de leitura.
  *
- * Serifa sobre escuro, capitular no primeiro parágrafo e pull quote
- * como breakout de largura total (sai da coluna de texto, com barra
- * lateral de acento — Medium). Escopo local `.ns-article-body`.
+ * Serifa, capitular no primeiro parágrafo e pull quote como breakout
+ * de largura total (sai da coluna de texto, com barra lateral de
+ * acento — Medium). Escopo local `.ns-article-body`. Cores via tokens
+ * de tema (var(--color-*)), para o corpo acompanhar claro/escuro.
  */
 export const ARTICLE_BODY_CSS = `
-.ns-article-body { max-width: 680px; margin: 35px auto; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 20px; line-height: 1.65; color: #F7F8F8; }
+.ns-article-body { max-width: 680px; margin: 35px auto; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 20px; line-height: 1.65; color: var(--color-text); }
 .ns-article-body p { margin: 0 0 22px; }
-.ns-article-body > p:first-of-type::first-letter { font-family: "Source Serif 4", Georgia, serif; font-size: 3.4em; float: left; line-height: 0.85; padding-right: 10px; padding-top: 6px; color: #7A73FF; font-weight: 700; }
-.ns-article-body h2 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; font-size: 26px; line-height: 1.15; text-transform: uppercase; margin: 32px 0 14px; color: #F7F8F8; scroll-margin-top: 130px; }
-.ns-article-body h3 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; font-size: 21px; margin: 28px 0 12px; color: #F7F8F8; scroll-margin-top: 130px; }
-.ns-article-body blockquote { border-left: 4px solid #635BFF; margin: 28px 0; padding: 16px 22px; background: #0D1738; font-style: italic; font-size: 23px; line-height: 1.5; color: #F7F8F8; }
+.ns-article-body > p:first-of-type::first-letter { font-family: "Source Serif 4", Georgia, serif; font-size: 3.4em; float: left; line-height: 0.85; padding-right: 10px; padding-top: 6px; color: var(--color-accent-light); font-weight: 700; }
+.ns-article-body h2 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; font-size: 26px; line-height: 1.15; text-transform: uppercase; margin: 32px 0 14px; color: var(--color-text); scroll-margin-top: 130px; }
+.ns-article-body h3 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; font-size: 21px; margin: 28px 0 12px; color: var(--color-text); scroll-margin-top: 130px; }
+.ns-article-body blockquote { border-left: 4px solid var(--color-accent); margin: 28px 0; padding: 16px 22px; background: var(--color-bg-deep); font-style: italic; font-size: 23px; line-height: 1.5; color: var(--color-text); }
 .ns-article-body ul, .ns-article-body ol { margin: 0 0 20px; padding-left: 22px; }
 .ns-article-body li { margin-bottom: 8px; }
-.ns-article-body a { color: #7A73FF; text-decoration: underline; }
-.ns-article-body a:hover { color: #9ECBFF; }
+.ns-article-body a { color: var(--color-accent-light); text-decoration: underline; }
+.ns-article-body a:hover { color: var(--color-accent-label); }
 .ns-article-body img { max-width: 100%; height: auto; border-radius: 8px; }
 .ns-article-body figure { margin: 0 0 22px; }
-.ns-article-body figcaption { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #8A8F98; margin-top: 8px; }
+.ns-article-body figcaption { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: var(--color-text-muted); margin-top: 8px; }
 @media (min-width: 1024px) {
   .ns-article-body blockquote { width: calc(100% + 160px); margin-left: -80px; }
 }

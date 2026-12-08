@@ -6,10 +6,12 @@ import { todayStr } from '../lib/format';
 import { PUSH_PREFS_KEY } from '../lib/push';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { useTheme } from '../lib/useTheme';
 import {
   loadAccountData,
   saveAccountPrefs,
   saveAccountTeams,
+  saveAccountTheme,
 } from '../lib/account';
 import {
   DEFAULT_PREFS,
@@ -26,10 +28,13 @@ import {
 } from '../lib/push';
 import { Empty, SkeletonRow } from '../components/ui';
 import ChecklistCard, { type ChecklistStep } from '../components/ChecklistCard';
+import MatchSummaryPanel from '../components/MatchSummaryPanel';
 import NotificationsPanel from '../components/NotificationsPanel';
 import ScoreRow from '../components/ScoreRow';
 import SettingsNav, { type SettingsSection } from '../components/SettingsNav';
 import TeamFollowRow from '../components/TeamFollowRow';
+import ThemeSelector from '../components/ThemeSelector';
+import TodayNumbers from '../components/TodayNumbers';
 import WidgetHeading from '../components/WidgetHeading';
 
 const POPULAR_CLUBS: Array<{ name: string; state: string; logo: string }> = [
@@ -103,6 +108,12 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
   const [addingTeam, setAddingTeam] = useState(false);
   const [calToday, setCalToday] = useState<Match[]>([]);
   const [loadingDay, setLoadingDay] = useState(true);
+  const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
+  // Tema (§9.2): o seletor desta página usa o mesmo hook da top bar;
+  // a troca espelha na conta logada (user_prefs.theme).
+  const { choice: themeChoice, setChoice: setThemeChoice } = useTheme((c) => {
+    if (user && supabase) void saveAccountTheme(supabase, user.id, c).catch(() => undefined);
+  });
 
   // "Hoje" = calendário de hoje + ao vivo do App (prop), sem duplicar
   // por id. Como a prop muda a cada refresh do App, a mescla é um
@@ -374,9 +385,25 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
 
             {showChecklist && <ChecklistCard steps={steps} onStep={handleStep} />}
 
+            {/* Linha de ajuste de tema (§9.2): no topo da aba Seus times. */}
+            <section className="settings-prefs" aria-label="Aparência">
+              <div className="setting-row">
+                <span>
+                  <b>Tema</b>
+                  <small>Claro, escuro ou igual ao do sistema — vale em todo o site</small>
+                </span>
+                <ThemeSelector choice={themeChoice} onChange={setThemeChoice} />
+              </div>
+            </section>
+
             {/* "Hoje" primeiro: jogos de hoje dos times seguidos como linhas densas. */}
             <section className="settings-today" aria-label="Jogos de hoje dos seus times">
               <WidgetHeading eyebrow="Hoje" title={`Jogos dos seus times${loadingDay ? '' : ` (${followedDayMatches.length})`}`} />
+              <TodayNumbers
+                liveNow={followedDayMatches.filter((m) => live.some((l) => String(l.id) === String(m.id))).length}
+                todayTotal={loadingDay ? undefined : calToday.length}
+                followedToday={loadingDay ? undefined : followedDayMatches.length}
+              />
               {loadingDay ? (
                 <div style={{ display: 'grid', gap: 8 }}>
                   <SkeletonRow />
@@ -387,7 +414,7 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
                   Siga um time abaixo para ver as partidas dele aqui — ou confira o calendário completo do dia.
                 </Empty>
               ) : (
-                followedDayMatches.map((m) => <ScoreRow key={String(m.id)} match={m} />)
+                followedDayMatches.map((m) => <ScoreRow key={String(m.id)} match={m} onOpen={setSelectedMatch} />)
               )}
             </section>
 
@@ -546,6 +573,8 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
 
         {section === 'activity' && <NotificationsPanel />}
       </div>
+
+      <MatchSummaryPanel match={selectedMatch} onClose={() => setSelectedMatch(null)} />
     </div>
   );
 }

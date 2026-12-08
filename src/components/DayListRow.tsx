@@ -1,34 +1,27 @@
-import { useMemo } from 'react';
-import { Trophy } from 'lucide-react';
 import type { Match } from '../types';
-import { competitionColor } from './ui';
 import { dateLabel, todayStr } from '../lib/format';
+import { groupByTournament } from '../lib/match';
+import MatchGroup from './MatchGroup';
 import ScoreRow from './ScoreRow';
 
 /**
- * Fileira de um dia (Craft): tile de data à esquerda + os jogos do
- * dia como linhas densas dentro da fileira. Dias sem jogos aparecem
- * como fileiras vazias colapsadas (só o tile + "Sem jogos").
+ * Fileira de um dia (§6, Craft): tile de data à esquerda + os jogos do
+ * dia em grupos v2 por competição (cabeçalho com "mostrados/total" e
+ * "Ver mais"). Dias sem jogos aparecem como fileiras vazias colapsadas
+ * (só o tile + "Sem jogos"). Clicar numa linha abre o painel lateral.
  */
 export default function DayListRow({
   date,
   matches,
   id,
+  onOpenMatch,
 }: {
   date: string;
   matches: Match[];
   id?: string;
+  onOpenMatch?: (match: Match) => void;
 }) {
-  const grouped = useMemo(() => {
-    const groups = new Map<string, Match[]>();
-    for (const m of matches) {
-      const name = m.tournament?.name || 'Outras';
-      const list = groups.get(name) ?? [];
-      list.push(m);
-      groups.set(name, list);
-    }
-    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
-  }, [matches]);
+  const grouped = groupByTournament(matches);
 
   const d = new Date(`${date}T12:00:00`);
   const isToday = date === todayStr();
@@ -49,22 +42,17 @@ export default function DayListRow({
         {matches.length === 0 ? (
           <p className="day-row-empty">Sem jogos</p>
         ) : (
-          grouped.map(([name, list]) => (
-            <div
-              className="day-row-group"
-              key={name}
-              style={{ '--group-color': competitionColor(name) } as React.CSSProperties}
+          grouped.map((g) => (
+            <MatchGroup
+              key={g.name}
+              name={g.name}
+              country={g.country}
+              matches={g.matches}
+              pageSize={10}
+              defaultOpen
             >
-              <h4>
-                <Trophy size={13} /> {name}
-                <small>
-                  {list.length} {list.length === 1 ? 'jogo' : 'jogos'}
-                </small>
-              </h4>
-              {list.map((m) => (
-                <ScoreRow key={String(m.id)} match={m} />
-              ))}
-            </div>
+              {(visible) => visible.map((m) => <ScoreRow key={String(m.id)} match={m} onOpen={onOpenMatch} />)}
+            </MatchGroup>
           ))
         )}
       </div>

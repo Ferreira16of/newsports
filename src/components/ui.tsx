@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Inbox } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Article } from '../types';
+import { playerInitials, playerPhotoUrl } from '../lib/match';
 
 export function TeamLogo({ name, logo, size = 26 }: { name: string; logo?: string; size?: number }) {
   if (logo) {
@@ -27,6 +29,54 @@ export function TeamLogo({ name, logo, size = 26 }: { name: string; logo?: strin
   return (
     <span className="crest-fallback" style={{ width: size, height: size, fontSize: Math.max(9, size / 3) }}>
       {initials}
+    </span>
+  );
+}
+
+/**
+ * Avatar do jogador no campo de escalações (§5.5.2): foto ESPN quando
+ * o id é um id real de atleta E a foto existe; círculo com iniciais
+ * em qualquer outro caso — nunca imagem quebrada. A fonte é parcial
+ * por jogador (3/6 testados deram 200, 3 deram 404), então o `onError`
+ * é obrigatório, não opcional. Ids sintéticos (`espn-home-0`, do
+ * fixture sem `athlete`) nem viram URL: vão direto para as iniciais.
+ * Com `urls`, tenta cada URL em ordem (cadeia ESPN → Sofascore,
+ * §11.6) antes de cair para as iniciais.
+ */
+export function PlayerAvatar({
+  athleteId,
+  name,
+  size = 40,
+  urls,
+}: {
+  athleteId?: string | number;
+  name: string;
+  size?: number;
+  urls?: string[];
+}) {
+  const [failedIdx, setFailedIdx] = useState(0);
+  const chain = urls ?? (playerPhotoUrl(athleteId) ? [playerPhotoUrl(athleteId) as string] : []);
+  const url = chain[failedIdx] ?? null;
+  if (url) {
+    return (
+      <img
+        src={url}
+        alt={name}
+        width={size}
+        height={size}
+        loading="lazy"
+        style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover' }}
+        onError={() => setFailedIdx((i) => i + 1)}
+      />
+    );
+  }
+  return (
+    <span
+      className="lineup-pitch-initials"
+      style={{ width: size, height: size, fontSize: Math.max(10, size / 3) }}
+      aria-label={name}
+    >
+      {playerInitials(name)}
     </span>
   );
 }

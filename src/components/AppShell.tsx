@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bell, LogOut, MoreHorizontal, Search, UserRound } from 'lucide-react';
+import { Bell, CalendarDays, LogOut, MoreHorizontal, Search, Star, UserRound } from 'lucide-react';
 import type { Match } from '../types';
 import type { Route } from '../lib/router';
 import { formatDateLong, todayStr } from '../lib/format';
 import { useAuth } from '../lib/auth';
+import { useTheme } from '../lib/useTheme';
+import { saveAccountTheme } from '../lib/account';
+import { supabase } from '../lib/supabase';
+import type { ThemeChoice } from '../lib/theme';
 import AppRail from './AppRail';
 import AppSidebar, { SidebarExpandButton } from './AppSidebar';
 import BottomTabBar from './BottomTabBar';
+import NotificationSheet from './NotificationSheet';
+import ThemeSelector from './ThemeSelector';
 import { openSearchPalette } from './SearchPalette';
 
 /** Rodapé slim: uma linha — identidade + links + data da edição. */
@@ -52,7 +58,15 @@ export default function AppShell({
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const { user, authAvailable, signOut } = useAuth();
+  const persistTheme = useCallback(
+    (c: ThemeChoice) => {
+      if (user && supabase) void saveAccountTheme(supabase, user.id, c).catch(() => undefined);
+    },
+    [user],
+  );
+  const { choice, setChoice } = useTheme(persistTheme);
   const liveCount = live.length;
   const avatarLetter = (user?.email?.trim().charAt(0) ?? '?').toUpperCase();
 
@@ -65,7 +79,7 @@ export default function AppShell({
   return (
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <AppRail page={route.page} liveCount={liveCount} />
-      <AppSidebar live={live} collapsed={sidebarCollapsed} onToggle={onToggleSidebar} />
+      <AppSidebar live={live} collapsed={sidebarCollapsed} onToggle={onToggleSidebar} themeChoice={choice} onThemeChange={setChoice} />
 
       <div className="app-main-wrap">
         {/* Top bar mobile: monograma + busca + sino + menu "…" */}
@@ -77,14 +91,15 @@ export default function AppShell({
           <button type="button" className="icon-button app-topbar-icon" onClick={openSearchPalette} aria-label="Buscar">
             <Search size={17} />
           </button>
-          <a
+          <button
+            type="button"
             className="icon-button app-topbar-icon app-topbar-bell"
-            href="/meus-times#notificacoes"
+            onClick={() => setNotifOpen(true)}
             aria-label="Notificações"
           >
             <Bell size={17} />
             {unreadCount > 0 && <span className="app-topbar-dot" aria-label={`${unreadCount} notificações não lidas`} />}
-          </a>
+          </button>
           <button
             type="button"
             className="icon-button app-topbar-icon"
@@ -123,6 +138,9 @@ export default function AppShell({
                     Entrar
                   </a>
                 ))}
+              <div className="app-topbar-menu-theme">
+                <ThemeSelector choice={choice} onChange={setChoice} />
+              </div>
             </div>
           )}
         </header>
@@ -136,14 +154,16 @@ export default function AppShell({
             <kbd>⌘K</kbd>
           </button>
           <span className="app-topbar-spacer" />
-          <a
+          <ThemeSelector choice={choice} onChange={setChoice} />
+          <button
+            type="button"
             className="icon-button app-topbar-icon app-topbar-bell"
-            href="/meus-times#notificacoes"
+            onClick={() => setNotifOpen(true)}
             aria-label="Notificações"
           >
             <Bell size={17} />
             {unreadCount > 0 && <span className="app-topbar-dot" aria-label={`${unreadCount} notificações não lidas`} />}
-          </a>
+          </button>
           {!authAvailable ? (
             <span className="topbar-auth-unavailable" title="Login ainda não configurado neste ambiente">
               Login indisponível
@@ -184,11 +204,25 @@ export default function AppShell({
           )}
         </header>
 
+        {/* 2ª linha desktop: barra de esportes (Sofascore §4.1). */}
+        <nav className="app-sports-bar" aria-label="Esportes">
+          <a href="/" className={route.page === 'home' || route.page === 'live' || route.page === 'match' ? 'active' : ''}>
+            Futebol
+          </a>
+          <a href="/meus-times" className={route.page === 'teams' ? 'active' : ''}>
+            <Star size={13} /> Favoritos
+          </a>
+          <a href="/calendario" className={route.page === 'calendar' ? 'active' : ''}>
+            <CalendarDays size={13} /> Agenda
+          </a>
+        </nav>
+
         <main className="app-main">{children}</main>
         <AppFooter />
       </div>
 
       <BottomTabBar page={route.page} liveCount={liveCount} />
+      <NotificationSheet open={notifOpen} onClose={() => setNotifOpen(false)} />
     </div>
   );
 }

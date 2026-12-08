@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Incident } from '../types';
 import { filterIncidentsByType, type IncidentFilter } from '../lib/match';
@@ -82,7 +82,7 @@ export default function MatchTimeline({
 
   return (
     <div className="match-timeline">
-      {ordered.map(([period, list]) => {
+      {ordered.map(([period, list], groupIdx) => {
         const isCollapsed = Boolean(collapsed[period]);
         const lastGoal = [...list].reverse().find((i) => i.type === 'goal' && i.homeScore !== undefined);
         const endScore =
@@ -91,8 +91,28 @@ export default function MatchTimeline({
             : homeScore !== undefined
               ? `${homeScore} x ${awayScore}`
               : null;
+        // Divisor de intervalo entre o 1º e o 2º tempo, com o placar do
+        // intervalo (só quando há gols registrados no jogo — sem dado
+        // de gol, sem placar inventado).
+        const halftimeDivider =
+          period === '2º tempo' && groupIdx > 0 && ordered[groupIdx - 1][0] === '1º tempo'
+            ? (() => {
+                const firstHalf = ordered[groupIdx - 1][1];
+                const lastFirstGoal = [...firstHalf].reverse().find((i) => i.type === 'goal' && i.homeScore !== undefined);
+                const anyGoal = incidents.some((i) => i.type === 'goal');
+                if (!anyGoal) return null;
+                const htScore = lastFirstGoal ? `${lastFirstGoal.homeScore} x ${lastFirstGoal.awayScore}` : '0 x 0';
+                return (
+                  <div className="match-timeline-halftime" role="separator">
+                    Intervalo · {htScore}
+                  </div>
+                );
+              })()
+            : null;
         return (
-          <section className="match-timeline-group" key={period}>
+          <Fragment key={period}>
+            {halftimeDivider}
+            <section className="match-timeline-group">
             <button
               type="button"
               className="match-timeline-group-head"
@@ -101,7 +121,7 @@ export default function MatchTimeline({
             >
               <ChevronDown size={15} className={isCollapsed ? '' : 'open'} aria-hidden="true" />
               {period}
-              <span className="match-timeline-group-score">{endScore ? `Placar: ${endScore}` : ''}</span>
+              {endScore ? <span className="match-timeline-group-score"> · {endScore}</span> : null}
             </button>
             {!isCollapsed && (
               <ol className="match-timeline-list">
@@ -140,7 +160,8 @@ export default function MatchTimeline({
                 })}
               </ol>
             )}
-          </section>
+            </section>
+          </Fragment>
         );
       })}
     </div>

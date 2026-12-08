@@ -817,3 +817,221 @@ componentes criados/alterados/removidos na especificação (§13).
   marca, logo, texto ou cor proprietária das referências foi copiada;
   só layout, ordem e comportamento.
 
+
+## 9. Rodada 5 — redesign TOTAL com base no sofascore.com (2026-12-08)
+
+Consolidação da especificação
+(`~/workspace/goals/new-sports-no-ar/files/redesign-site-sofascore-especificacao.md`,
+§1 pesquisa ScreenRove + §8 estudo do sofascore.com). Esta rodada
+não muda a tese das rodadas 3–4 (app de placares, grade de 4 faixas
+no jogo, azul sem verde) — ela **veste o app com a estrutura do
+Sofascore observada no navegador** (home + detalhe do jogo, tema
+claro, sem login, 2026-12-08 16h06–16h09) e com os padrões genéricos
+medidos no ScreenRove. Especificação completa no arquivo acima
+(§0 tese, §2–§7 por página, §9 temas, §11 gate de dados, §13
+responsividade, §14 verificação).
+
+### 9.1 Pesquisa ScreenRove desta rodada (spec §1)
+
+- **12 buscas** (`search_screens`): dense list rows with status and
+  numbers (716), live event feed timeline minute by minute (51),
+  date strip week navigation schedule (144), standings table league
+  ranking (1379), segmented control tabs filter bar (1658),
+  dashboard score widgets grid dark (162), calendar week view day
+  list schedule (415), scoreboard widget live score (16), grouped
+  list by category collapsible sections (28), notification center
+  activity feed panel (112), mobile app bottom tab bar navigation
+  (1041), match list grouped by league competition (2, irrelevante —
+  o agrupamento por liga veio do Superthread e do §8, não da busca).
+- **7 telas inspecionadas em imagem 1x de verdade**, 6 no
+  `build_recipe` (máximo 6): Plane (`plane-list-populated`,
+  2026-10-21), Superthread (`superthread-product-list`,
+  2026-10-22), Todoist (`todoist-product-upcoming`, 2026-10-02),
+  Airbnb (`airbnb-product-filters`, 2026-09-21), SurveyMonkey
+  (`surveymonkey-product-notifications`, 2026-10-22), Wrike
+  (`wrike-product-dashboard`, 2026-10-21) — e Notion
+  (`notion-product-03-launch-tracker-table`, 2026-09-30),
+  inspecionada em imagem 1x e citada fora do recipe.
+  Arquivos: `~/workspace/newsports/screenrove-build-recipe-5.json`
+  e `~/workspace/newsports/screenrove-build-recipe-brief-5.md`.
+  Motions medidas no brief 5: lista reordenável
+  (`interior-reorder-list`), modal (`interior-modal`, 200ms),
+  sidebar colapsável (`beautifului-sidebar-nav`, 280ms — já usada),
+  avatares de presença (`interior-presence-avatars`).
+- **O que cada uma ensina (resumo):** Plane — linha densa
+  (identificador mono + título em negrito + chips de estado à
+  direita + hairline) → `ScoreRow` v2. Superthread — grupos
+  colapsáveis com cabeçalho (nome + contagem + chevron) → grupos
+  por competição v2 e `ManageTable`. Todoist — navegação por data
+  (mês + setas + botão Today + faixa de semana com hoje destacado;
+  grupos de dia "data · Hoje/Amanhã · dia da semana"; dia vazio
+  aparece como cabeçalho) → `DateNav` + `MonthCalendarPopover`.
+  Notion — pílula de status (bolinha + rótulo) em tabela densa →
+  pílulas de estado do jogo e de Publicado/Rascunho no admin.
+  Airbnb — filtro como modal/sheet (segmented de 3 vias + rodapé
+  "Limpar" + primário com contagem) → `FilterSheet` mobile.
+  SurveyMonkey — sino abre sheet de 360px à direita com estado
+  vazio digno → `NotificationSheet`. Wrike — cartões de número
+  grande no topo + widgets com título + contagem → "Hoje em
+  números" no rail e em `/meus-times`.
+- **O que NÃO foi encontrado (de novo):** nenhum produto esportivo
+  no catálogo (`list_products` q="sports" → 0, q="news" → 0;
+  ESPN, Sofascore, FotMob, OneFootball, 365Scores, Flashscore, ge,
+  UOL Esporte ausentes) e nenhuma tab bar mobile (busca 11, 1041
+  resultados, nenhum app com navegação inferior capturado — a
+  `BottomTabBar` continua sendo a transposição declarada: rail do
+  Plane + barra fixa do Eventbrite mobile). Nenhuma referência
+  esportiva foi inventada; nenhuma marca, logo, texto ou cor
+  proprietária das referências foi copiada — só layout, ordem e
+  comportamento.
+
+### 9.2 Estudo do sofascore.com — mapeamento (spec §8)
+
+Relatório recebido do navegador (home + detalhe do jogo, tema claro
+observado, sem login). Padrão por padrão — adotado, adaptado ou fora
+por falta de dado:
+
+**Home**
+- 3 faixas com central de jogos + direita editorial → adotado
+  (adaptado): home NS em 2 colunas (central ~65% com hub + feed,
+  direita editorial); sem anúncios e sem a extrema direita.
+- Faixa superior fina com carrossel horizontal de destaques (hora
+  ou "FT", escudos pequenos, placar) → adotado: `FeaturedStrip`.
+- Cabeçalho azul em 2 linhas + 2ª linha com barra de esportes
+  (pílula ativa + "Favourites" + "TV schedule") → adotado
+  (adaptado): barra de esportes desktop com Futebol + Favoritos +
+  Agenda ("TV schedule" vira "Agenda"; menu em maiúsculas não
+  adotado — o NS usa rail/sidebar de app).
+- Abas de modo All / Favourites / Competitions → adotado:
+  Todos / Favoritos / Competições no hub.
+- Navegação por data (seta dia anterior, botão central "Today"
+  abrindo calendário mensal com o dia circulado e botão TODAY,
+  pontos nos dias de favoritos, seta próximo dia) → adotado:
+  `DateNav` + `MonthCalendarPopover`.
+- Filtros de estado em pílulas Live (64) / Finished / Upcoming →
+  adotado: Ao vivo (N) / Encerrados / Próximos, com contagem real.
+- Agrupamento por competição (escudo da liga, nome em negrito,
+  país em cinza, contador "mostrados/total", seta recolher/
+  expandir; ligas menores recolhidas; ordem alfabética por país)
+  → adotado (adaptado): grupos v2 com troféu genérico no lugar do
+  escudo (sem dado na fonte) e país só quando a fonte trouxer.
+- Linha de jogo ~56px (hora/status à esquerda com minuto vermelho
+  em negrito ao vivo, "FT" cinza encerrado, "-" futuro; times com
+  escudo ~20px; placar em 2 linhas em negrito, ao vivo/vencedor em
+  vermelho; estrela de favorito à direita; selo de período em
+  alguns jogos; agregado entre parênteses em mata-mata) → adotado:
+  `ScoreRow` v2. Agregado fora — a ESPN não traz agregado.
+- Clique na linha abre painel lateral deslizante (resumo, autores
+  dos gols com minuto, abas Details/Statistics/Lineups/H2H,
+  momentum, linha do tempo, link "FULL PAGE VIEW") → adotado
+  (adaptado): `MatchSummaryPanel` com abas Resumo/Lances/
+  Estatísticas/Escalações — H2H e momentum com gate (§11), a aba
+  nem aparece sem dado.
+- Coluna direita ("Highlighted transfers", "Rankings FIFA • UEFA",
+  "Top performances", "About") → adaptado: "Hoje em números" +
+  "Plantão" + "Competições fixadas". Transfers, rankings e top
+  performances fora (sem dado). Sem tabela de classificação na
+  home (não há fonte).
+- Hierarquia e densidade (cabeçalho maior; ligas e times em
+  negrito; placar como elemento mais pesado; hora/minuto/país
+  menores em cinza; divisórias 1px) → adotado como princípio na
+  linha v2 e nos grupos v2.
+
+**Detalhe do jogo**
+- Breadcrumb (Futebol › Europa › competição, rodada) → adotado
+  (adaptado): Home › competição › jogo; país só com dado.
+- Cartão grande de placar (escudos ~40px, placar grande em
+  negrito vermelho ao vivo, cronômetro com segundos, gols em
+  texto pequeno cinza, metadados, botões FAVOURITE/comparar/
+  incorporar) → adotado (adaptado): gols em texto cinza no herói
+  + metadados; cronômetro com segundos não adotado (a fonte não
+  dá segundos); comparar/incorporar e TV fora.
+- Duas colunas (esquerda estreita = Details; direita larga = abas
+  do jogo) → adotado como mapeamento: Lances é a "esquerda
+  estreita"; abas viram seções por âncora com deep-link `?tab=`
+  (Standings/Media/AI Insights fora; H2H com gate).
+- "Live match tracker" (mini-campo com pontos) e "Match Momentum"
+  → gate (§11): sem coordenadas/série temporal, fora.
+- Linha do tempo com separadores de período ("2nd half 2 - 1",
+  "HT 2 - 1") → adotado: "2º tempo · 2 - 1" / "Intervalo · 2 - 1".
+- "Player of the Match race", enquetes, clima → fora (sem dado).
+- "Commentary" (abas All/Key events) → adaptado: a timeline de
+  eventos é o "Key events"; sem aba "All" (sem texto de
+  comentário) — sem aba morta.
+- "Pre-match standings", "Where to watch", "Match info" (árbitro
+  com médias) → fora (sem fonte de classificação/TV); Match info
+  condicional, só se o summary ESPN trouxer oficiais.
+- Lineups (pílulas + filtros, cabeçalho por time com nota média e
+  formação "4-3-3", CAMPO com os dois times espelhados — foto
+  circular, número, sobrenome, etiqueta de nota, capitão "(c)" —,
+  substituições em duas listas, lesões/suspensões, posições
+  médias) → adotado (adaptado): `LineupPitch`. Nota média e
+  etiqueta de nota só com dado real (hoje sem dado — sem
+  etiqueta). Formação derivada de `formationPlace` + posição,
+  nunca inventada. Lesões/suspensões e posições médias fora
+  (sem dado).
+- Statistics (cartões por grupo MATCH OVERVIEW/SHOTS/ATTACK/
+  PASSES/DUELS/DEFENDING/GOALKEEPING, linhas número — métrica —
+  número com barra dupla; Shotmap e Attack map) → gate (§11):
+  cartões por grupo entram se o acesso Sofascore passar; o padrão
+  continua donut + barras com dados ESPN. Shotmap/Attack map fora
+  nesta rodada (sem coordenadas).
+- H2H (confrontos anteriores, "Streaks", "Goal distribution" por
+  faixa de 15 min) → gate (§11): sem fonte, fora.
+
+**Estilo visual observado (tema claro)**
+- Fundo cinza-azulado claro, cartões brancos arredondados, texto
+  quase preto, secundário cinza; azul-royal de destaque; verde
+  para gramados/momentum/notas altas; vermelho/laranja para ao
+  vivo; amarelo para cartões/notas médias. Sans, pesos bem
+  diferenciados. Densidade alta: linhas ~56px, stats ~32px,
+  divisórias 1px, padding 12–16px, blocos separados por 16–24px.
+- O NS tira daqui a **estrutura clara** (fundo claro-azulado +
+  cartões brancos + densidade + divisórias) como base do tema
+  claro (§9 da spec) — com a identidade NS (azul `#635BFF`,
+  navy `#0A1E33`), não o azul-royal dele. **Não tira:** o verde
+  (gramados, momentum, notas) — ZERO verde no NS, nos dois temas;
+  o campo esquemático de escalações usa azul, nunca verde. O
+  cronômetro com segundos não é adotado. Esqueletos de
+  carregamento e carregamento preguiçoso por aba já são o padrão
+  do NS e continuam (abas do painel lateral carregam sob demanda).
+
+**Pendências do relatório (não cobertas na visita)**
+- Onde fica o seletor de tema no Sofascore — não detalhado (a
+  visita estava no claro). Decisão NS, sem adivinhar: seletor na
+  top bar + menu "…" + `/meus-times` (§9.2 da spec), por ser o
+  lugar visível e fácil no shell NS.
+- O tema escuro do Sofascore não foi observado (só o claro).
+  Decisão NS: o escuro continua sendo o azul NS atual — não se
+  tenta replicar um escuro que não foi visto.
+
+### 9.3 Direção para implementação (resumo)
+
+Hub v2 (abas de modo + `DateNav` + pílulas com contagem + grupos
+v2) com `ScoreRow` v2 e `MatchSummaryPanel` no lugar da expansão
+inline; `FeaturedStrip` fino no topo; rail só ≥1280px com "Hoje
+em números" (Wrike). `/ao-vivo` mostra os jogos do dia com o ao
+vivo em primeiro + `FilterSheet` no mobile. `/jogo/:id` mantém a
+grade de 4 faixas (§8) e ganha breadcrumb, gols em texto cinza no
+herói, separadores de período, deep-link `?tab=` e `LineupPitch`
+(campo espelhado com fotos ESPN + fallback de iniciais, formação
+derivada). Shell com 2ª linha de esportes no desktop, `ThemeSelector`
+na top bar/menu/configurações e sino abrindo `NotificationSheet`.
+Temas claro/escuro/sistema desde o início (§9 da spec), com o claro
+desenhado a partir da estrutura clara do Sofascore (§9.2) e o escuro
+inalterado. Gate de dados (§11 da spec): momentum, shotmap/attack
+map, notas de jogador, H2H, statistics por grupos e lineups com
+formação da fonte ficam fora nesta rodada — só ESPN + "indisponível",
+sem inventar nada.
+
+**Adendo 2026-12-08 — gate ABERTO (client-side):** o Anthony testou
+o fetch do Sofascore no console do navegador a partir do domínio do
+New Sports e voltou STATUS+OK com JSON real (evento 16939023) — o
+IP residencial passa no challenge e o CORS permite. O detalhe passa
+a ser enriquecido por fetch direto do navegador
+(`src/lib/sofascore.ts` + `useSofascoreEnrichment`): statistics por
+grupos, lineups com formação da fonte e fotos Sofascore (cadeia
+ESPN → Sofascore → iniciais), incidents (cartões/subs em tempo
+real) e H2H tentado — cada endpoint com fallback próprio (ESPN ou
+"indisponível"). Momentum e shotmap/attack map continuam fora: sem
+endpoint confirmado na investigação.

@@ -90,6 +90,21 @@ export interface LineupPlayer {
   position: 'G' | 'D' | 'M' | 'A' | 'SUB';
   rating?: number;
   captain?: boolean;
+  // Id Sofascore do jogador, quando conhecido (casamento por nome +
+  // número com o lineups Sofascore, ou lineups vindos do Sofascore):
+  // alimenta a segunda tentativa da cadeia de foto (ESPN → Sofascore
+  // → iniciais). `idSource` diz de qual namespace vem `id` — um id
+  // Sofascore NÃO é um id de atleta ESPN (não vira headshot ESPN).
+  sofaId?: number;
+  idSource?: 'espn' | 'sofascore';
+  // Passados adiante do summary ESPN (parseEspnLineups) para o campo
+  // de escalações: formationPlace (1–11, ordem no campo) e a
+  // abreviação crua da posição ("CD-L", "LB", "RM"...) para espelhar
+  // esquerda/direita dentro da linha. Ausentes quando a fonte não
+  // traz (ex.: fixture recortado, formato Sofascore) — o campo cai
+  // para o fallback de lista.
+  formationPlace?: number;
+  positionAbbr?: string;
 }
 
 export interface MatchLineups {

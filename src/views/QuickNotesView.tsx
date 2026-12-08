@@ -133,9 +133,9 @@ export default function QuickNotesView() {
         {loading ? (
           <div className="mt-4 grid gap-3.5">
             {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-[110px] animate-pulse rounded-lg bg-[#0D1738]" aria-hidden="true" />
+              <div key={i} className="h-[110px] animate-pulse rounded-lg bg-bg-deep" aria-hidden="true" />
             ))}
-            <p className="mt-2 text-center text-[12px] text-[#8A8F98]">Carregando o plantão…</p>
+            <p className="mt-2 text-center text-[12px] text-text-muted">Carregando o plantão…</p>
           </div>
         ) : filtered.length === 0 ? (
           <div className="mt-4">
@@ -144,7 +144,7 @@ export default function QuickNotesView() {
               action={
                 category !== 'TODAS' ? (
                   <button
-                    className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+                    className="inline-flex items-center gap-2 bg-accent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-light"
                     type="button"
                     onClick={() => setCategory('TODAS')}
                   >
@@ -152,7 +152,7 @@ export default function QuickNotesView() {
                   </button>
                 ) : (
                   <a
-                    className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
+                    className="inline-flex items-center gap-2 bg-accent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-accent-light"
                     href="/noticias"
                   >
                     Ler as últimas notícias

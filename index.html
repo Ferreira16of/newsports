@@ -3,6 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Anti-flash de tema (§9.4): aplica o tema ANTES da primeira
+         pintura, lendo localStorage `ns-theme` (padrão 'system') e o
+         prefers-color-scheme do aparelho. O mesmo algoritmo vive em
+         src/lib/theme.ts para o React depois do carregamento. -->
+    <script>
+      (function () {
+        try {
+          var choice = localStorage.getItem('ns-theme') || 'system';
+          var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var resolved = dark ? 'dark' : 'light';
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.style.colorScheme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#0A1E33' : '#E9EEF5');
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
     <title>New Sports — Notícias, placares ao vivo e futebol em tempo real</title>
     <meta name="description" content="New Sports: notícias esportivas, notas rápidas, placares de futebol ao vivo, calendário de jogos e notificações de gols. O jogo acontece aqui." />
     <meta name="theme-color" content="#0A1E33" />
