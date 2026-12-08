@@ -4,7 +4,8 @@
 // Testes reais de endpoint em 2026-12-08: ver server/ENDPOINTS_TESTADOS.md.
 // Desta VM, www/api.sofascore.com dão 403 (challenge) e api.sofascore.app
 // responde 200 com corpo vazio — o fallback ESPN é o que entrega dados hoje.
-import type { Incident, Match, MatchLineups, MatchStats, MatchStatusType } from '../src/types';
+import type { Incident, LineupPlayer, Match, MatchLineups, MatchStats, MatchStatusType } from '../src/types';
+import { getStoredIncidents } from './store.js';
 
 export interface SportsDataProvider {
   live(): Promise<Match[]>;
@@ -264,6 +265,28 @@ function mapSofascoreIncident(i: Record<string, unknown>, index: number): Incide
 // ---------------------------------------------------------------------------
 // Mapeamento ESPN -> Match (id prefixado "espn-")
 // ---------------------------------------------------------------------------
+/**
+ * Logo do time ESPN. O scoreboard traz `team.logo` (string); o summary
+ * traz `team.logos` (array de { href, rel }, sendo o `rel: ["full",
+ * "default"]` a mesma URL do scoreboard). Último recurso: o padrão do CDN
+ * ESPN é `.../teamlogos/soccer/500/<teamId>.png` — confirmado ao vivo em
+ * 2026-12-08 (Viking id 510 -> .../510.png; Feyenoord id 142 -> .../142.png).
+ */
+function espnTeamLogo(
+  team: { id?: unknown; logo?: unknown; logos?: Array<{ href?: unknown; rel?: unknown }> } | undefined,
+): string | undefined {
+  if (typeof team?.logo === 'string' && team.logo) return team.logo;
+  const logos = Array.isArray(team?.logos) ? team.logos : [];
+  const def = logos.find(
+    (l) => Array.isArray(l.rel) && l.rel.includes('default') && typeof l.href === 'string' && l.href,
+  );
+  if (def?.href) return def.href as string;
+  const first = logos.find((l) => typeof l.href === 'string' && l.href);
+  if (first?.href) return first.href as string;
+  const id = String(team?.id ?? '');
+  return /^\d+$/.test(id) ? `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png` : undefined;
+}
+
 export function fromEspn(e: Record<string, unknown>): Match {
   const ev = e as {
     id?: unknown;
@@ -272,10 +295,10 @@ export function fromEspn(e: Record<string, unknown>): Match {
     competitions?: Array<{
       date?: unknown;
       league?: { id?: unknown; name?: unknown; slug?: unknown };
-      competitors?: Array<{ homeAway?: unknown; score?: unknown; team?: { id?: unknown; displayName?: unknown; name?: unknown; abbreviation?: unknown; shortDisplayName?: unknown; logo?: unknown } }>;
+      competitors?: Array<{ homeAway?: unknown; score?: unknown; team?: { id?: unknown; displayName?: unknown; name?: unknown; abbreviation?: unknown; shortDisplayName?: unknown; logo?: unknown; logos?: Array<{ href?: unknown; rel?: unknown }> } }>;
       venue?: { fullName?: unknown; address?: { city?: unknown } };
       round?: unknown;
-      details?: Array<{ id?: unknown; type?: { text?: unknown }; text?: unknown; clock?: { value?: unknown }; team?: { id?: unknown }; athletesInvolved?: Array<{ displayName?: unknown }>; scoringPlay?: unknown }>;
+      details?: Array<{ id?: unknown; type?: { text?: unknown }; text?: unknown; clock?: { value?: unknown }; team?: { id?: unknown }; athletesInvolved?: Array<{ displayName?: unknown }>; participants?: Array<{ athlete?: { displayName?: unknown } }>; scoringPlay?: unknown }>;
     }>;
     league?: { id?: unknown; name?: unknown; abbreviation?: unknown };
   };
@@ -315,6 +338,9 @@ export function fromEspn(e: Record<string, unknown>): Match {
   const uidLeagueId = /l:(\d+)/.exec(String((ev as { uid?: unknown }).uid ?? ''))?.[1] ?? '';
 
   // Detalhes do scoreboard (lances-chave) quando disponíveis.
+  // O summary não traz `type`/`athletesInvolved`: o artilheiro vem em
+  // `participants[0].athlete.displayName` e o gol é detectado por
+  // `scoringPlay`. Sem `id` no detalhe, o id é `espn-detail-<idx>-<clock>`.
   const incidents: Incident[] = [];
   for (const [idx, det] of (comp.details ?? []).entries()) {
     const text = String(det.type?.text ?? det.text ?? '');
@@ -323,14 +349,13 @@ export function fromEspn(e: Record<string, unknown>): Match {
     const isRed = lower.includes('red');
     const isYellow = lower.includes('yellow');
     const isSub = lower.includes('sub');
+    const scorer = det.athletesInvolved?.[0]?.displayName ?? det.participants?.[0]?.athlete?.displayName;
     incidents.push({
       id: `espn-detail-${det.id ?? `${idx}-${det.clock?.value ?? 0}`}`,
       type: isGoal ? 'goal' : isRed ? 'redCard' : isYellow ? 'yellowCard' : isSub ? 'substitution' : 'period',
       time: typeof det.clock?.value === 'number' ? Math.floor(det.clock.value / 60) : 0,
       isHome: String(det.team?.id ?? '') === String(home.team?.id ?? ''),
-      player: det.athletesInvolved?.[0]?.displayName
-        ? { name: String(det.athletesInvolved[0].displayName) }
-        : undefined,
+      player: scorer ? { name: String(scorer) } : undefined,
       text,
     });
   }
@@ -355,13 +380,13 @@ export function fromEspn(e: Record<string, unknown>): Match {
       id: String(home.team?.id ?? ''),
       name: (home.team?.displayName as string) || (home.team?.name as string) || 'Mandante',
       shortName: (home.team?.abbreviation as string) || (home.team?.shortDisplayName as string) || undefined,
-      logo: (home.team?.logo as string) || undefined,
+      logo: espnTeamLogo(home.team),
     },
     awayTeam: {
       id: String(away.team?.id ?? ''),
       name: (away.team?.displayName as string) || (away.team?.name as string) || 'Visitante',
       shortName: (away.team?.abbreviation as string) || (away.team?.shortDisplayName as string) || undefined,
-      logo: (away.team?.logo as string) || undefined,
+      logo: espnTeamLogo(away.team),
     },
     homeScore: { current: scoreNum(home.score) },
     awayScore: { current: scoreNum(away.score) },
@@ -455,10 +480,214 @@ export function parseSofascoreLineups(data: unknown): MatchLineups | null {
 }
 
 // ---------------------------------------------------------------------------
+// Estatísticas / escalações ESPN (summary) — parse defensivo, sem inventar.
+// O summary traz `boxscore` (lista ou { teams }) e `rosters` (lista).
+// Formato real medido em 2026-12-08 (ver
+// server/SOFASCORE_INVESTIGACAO_2026-12-08.md §4): boxscore com
+// possessionPct/totalShots/shotsOnTarget/wonCorners/foulsCommitted/
+// yellowCards/redCards/totalPasses/passPct (fração 0–1, ex.: 0.9 = 90%),
+// e rosters com starter/jersey/name/position (ex.: "CD-L", "SUB")/
+// formationPlace. As fixtures em server/fixtures/ são esse formato
+// recortado (team como string, name direto, position como string); o
+// summary completo traz team/athlete como objetos — ambos são aceitos.
+// ---------------------------------------------------------------------------
+
+/** Campos obrigatórios: sem qualquer um deles, o stats vira null (nunca 0 inventado). */
+const ESPN_REQUIRED_STATS = [
+  'possessionPct',
+  'totalShots',
+  'shotsOnTarget',
+  'wonCorners',
+  'foulsCommitted',
+  'yellowCards',
+  'redCards',
+  'totalPasses',
+  'passPct',
+] as const;
+
+function espnStatNumber(item: { displayValue?: unknown; value?: unknown }): number | undefined {
+  const raw = item.displayValue ?? item.value;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string') {
+    const n = parseFloat(raw.replace('%', '').replace(',', '.'));
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Stats do summary ESPN. Regra honesta: só serve quando o jogo está ao
+ * vivo ou encerrado (state 'in'/'post'; 'pre' = agendado, sem dado real)
+ * E possessionPct está presente nos dois lados — sem ele, os 4 itens do
+ * agendado são agregados da temporada, não stats da partida. A ESPN não
+ * tem "big chances": o campo fica ausente no MatchStats (nunca [0, 0]).
+ */
+export function parseEspnStatistics(summary: unknown): MatchStats | null {
+  const s = summary as {
+    state?: unknown;
+    boxscore?: Array<{ homeAway?: unknown; statistics?: Array<{ name?: unknown; displayValue?: unknown; value?: unknown }> }> | { teams?: Array<{ homeAway?: unknown; statistics?: Array<{ name?: unknown; displayValue?: unknown; value?: unknown }> }> };
+  };
+  const state = String(s?.state ?? '').toLowerCase();
+  if (state === 'pre') return null;
+  const boxscore = Array.isArray(s?.boxscore) ? s.boxscore : s?.boxscore?.teams;
+  if (!Array.isArray(boxscore)) return null;
+  const bySide = new Map<string, Map<string, number>>();
+  for (const entry of boxscore) {
+    const side = String(entry?.homeAway ?? '').toLowerCase();
+    if (side !== 'home' && side !== 'away') continue;
+    const map = new Map<string, number>();
+    for (const item of entry.statistics ?? []) {
+      const name = String(item?.name ?? '');
+      const value = espnStatNumber(item as { displayValue?: unknown; value?: unknown });
+      if (name && value !== undefined) map.set(name, value);
+    }
+    bySide.set(side, map);
+  }
+  const home = bySide.get('home');
+  const away = bySide.get('away');
+  if (!home || !away) return null;
+  // possessionPct é o marcador de "stats reais da partida": sem ele nos
+  // dois lados, não há o que servir.
+  for (const name of ESPN_REQUIRED_STATS) {
+    if (!home.has(name) || !away.has(name)) return null;
+  }
+  const pair = (name: (typeof ESPN_REQUIRED_STATS)[number]): [number, number] => [
+    home.get(name) as number,
+    away.get(name) as number,
+  ];
+  // passPct vem como fração (0.9 = 90%); possessionPct já vem em %.
+  const pct = (name: (typeof ESPN_REQUIRED_STATS)[number]): [number, number] => {
+    const [h, a] = pair(name);
+    const conv = (v: number): number => (v >= 0 && v <= 1 ? Math.round(v * 1000) / 10 : v);
+    return [conv(h), conv(a)];
+  };
+  return {
+    possession: pair('possessionPct'),
+    shotsTotal: pair('totalShots'),
+    shotsOnTarget: pair('shotsOnTarget'),
+    corners: pair('wonCorners'),
+    fouls: pair('foulsCommitted'),
+    yellowCards: pair('yellowCards'),
+    redCards: pair('redCards'),
+    // Sem bigChances na ESPN: campo ausente, o frontend omite a linha.
+    passes: pair('totalPasses'),
+    passAccuracy: pct('passPct'),
+  };
+}
+
+/** Mapeia a abreviação de posição ESPN (ex.: "CD-L", "RM", "SUB") para G/D/M/A. */
+export function mapEspnPosition(raw: unknown): LineupPlayer['position'] {
+  const v = String(raw ?? '').toUpperCase().trim();
+  if (v === 'G' || v === 'GK') return 'G';
+  if (v === 'SUB') return 'SUB';
+  const base = v.replace(/-[LR]$/, ''); // "CD-L" -> "CD"
+  if (['D', 'CD', 'CB', 'LB', 'RB', 'LWB', 'RWB', 'WB'].includes(base)) return 'D';
+  if (['F', 'FW', 'LF', 'RF', 'LW', 'RW', 'ST', 'CF'].includes(base)) return 'A';
+  return 'M'; // M, CM, CDM, CAM, LM, RM, DM, AM, MF e desconhecidos (mesmo fallback do normalizador do frontend)
+}
+
+export function parseEspnLineups(summary: unknown): MatchLineups | null {
+  const s = summary as {
+    rosters?: Array<{
+      homeAway?: unknown;
+      roster?: Array<{
+        starter?: unknown;
+        jersey?: unknown;
+        name?: unknown;
+        athlete?: { id?: unknown; fullName?: unknown; displayName?: unknown };
+        position?: unknown;
+        formationPlace?: unknown;
+      }>;
+    }>;
+  };
+  const rosters = s?.rosters;
+  if (!Array.isArray(rosters)) return null;
+  const mapSide = (homeAway: 'home' | 'away'): MatchLineups['home'] | null => {
+    const entry = rosters.find((r) => String(r?.homeAway ?? '').toLowerCase() === homeAway);
+    const roster = entry?.roster;
+    if (!Array.isArray(roster)) return null;
+    const starting: LineupPlayer[] = [];
+    const bench: LineupPlayer[] = [];
+    const places = new Map<LineupPlayer, number>();
+    for (const [idx, p] of roster.entries()) {
+      const name = String(p?.athlete?.fullName ?? p?.athlete?.displayName ?? p?.name ?? '').trim();
+      if (!name) continue;
+      const jerseyNum = typeof p?.jersey === 'number' ? p.jersey : parseInt(String(p?.jersey ?? ''), 10);
+      const player: LineupPlayer = {
+        id: String(p?.athlete?.id ?? `espn-${homeAway}-${idx}`),
+        name,
+        number: Number.isFinite(jerseyNum) ? jerseyNum : 0,
+        position: mapEspnPosition(p?.position && typeof p.position === 'object'
+          ? (p.position as { abbreviation?: unknown }).abbreviation
+          : p?.position),
+      };
+      const placeRaw = p?.formationPlace;
+      const placeNum = typeof placeRaw === 'number' ? placeRaw : parseInt(String(placeRaw ?? ''), 10);
+      places.set(player, Number.isFinite(placeNum) ? placeNum : 99);
+      if (p?.starter === true) starting.push(player);
+      else bench.push(player);
+    }
+    // Só serve escalação com 11 titulares: menos que isso é elenco
+    // incompleto (ou jogo agendado sem escalação anunciada) — null.
+    if (starting.length !== 11) return null;
+    // Titulares na ordem do campo (formationPlace 1–11).
+    starting.sort((a, b) => (places.get(a) ?? 99) - (places.get(b) ?? 99));
+    return { formation: '', starting, bench };
+  };
+  const home = mapSide('home');
+  const away = mapSide('away');
+  if (!home || !away) return null;
+  return { home, away };
+}
+
+// ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
+/**
+ * Dedup de incidentes: o mesmo lance é descartado quando repete o `id` OU
+ * quando repete (minuto, tipo, lado, jogador). O segundo critério cobre o
+ * mesmo lance chegando com ids diferentes de duas fontes (ex.: detalhe do
+ * scoreboard vs. do summary, ou objeto do jogo vs. linha persistida em
+ * match_events). Dois lances distintos no mesmo minuto, para jogadores
+ * diferentes, não são fundidos.
+ */
+export function dedupeIncidents(incidents: Incident[]): Incident[] {
+  const seenIds = new Set<string>();
+  const seenKeys = new Set<string>();
+  const out: Incident[] = [];
+  for (const inc of incidents) {
+    const id = String(inc.id ?? '');
+    const key = `${inc.time}|${inc.type}|${inc.isHome ? 'h' : 'a'}|${inc.player?.name ?? ''}`;
+    if ((id !== '' && seenIds.has(id)) || seenKeys.has(key)) continue;
+    if (id !== '') seenIds.add(id);
+    seenKeys.add(key);
+    out.push(inc);
+  }
+  return out;
+}
+
+/** Mescla incidentes do objeto do jogo com os persistidos, sem duplicar. */
+export function mergeMatchIncidents(fromMatch: Incident[], stored: Incident[]): Incident[] {
+  return dedupeIncidents([...fromMatch, ...stored]);
+}
+
 export const isEspnId = (id: string): boolean => id.startsWith('espn-');
 export const isSofascoreId = (id: string): boolean => /^\d{1,20}$/.test(id);
+
+/**
+ * Summary ESPN cru, com cache curto (TTL.match). É a MESMA resposta que
+ * match(espn-*) já busca — match(), statistics() e lineups() compartilham
+ * este fetch: um detalhe aberto faz 1 chamada ao summary, não 3.
+ */
+async function fetchEspnSummary(espnId: string): Promise<Record<string, unknown>> {
+  return cached(`summary:${espnId}`, TTL.match, async () => {
+    return (await requestJson(
+      `${ESPN_SUMMARY}?event=${encodeURIComponent(espnId)}`,
+      8_000,
+      ESPN_HEADERS,
+    )) as Record<string, unknown>;
+  });
+}
 
 export class SofascoreProvider implements SportsDataProvider {
   async live(): Promise<Match[]> {
@@ -485,12 +714,10 @@ export class SofascoreProvider implements SportsDataProvider {
       if (isEspnId(id)) {
         const espnId = id.slice('espn-'.length);
         try {
-          const data = (await requestJson(
-            `${ESPN_SUMMARY}?event=${encodeURIComponent(espnId)}`,
-            8_000,
-            ESPN_HEADERS,
-          )) as { header?: { id?: unknown; competitions?: unknown[]; league?: unknown } };
-          const header = data?.header;
+          const data = await fetchEspnSummary(espnId);
+          const header = data?.header as
+            | { id?: unknown; competitions?: unknown[]; league?: unknown }
+            | undefined;
           if (header?.competitions?.[0]) {
             const comp = header.competitions[0] as Record<string, unknown>;
             return fromEspn({
@@ -518,7 +745,24 @@ export class SofascoreProvider implements SportsDataProvider {
   }
 
   async incidents(id: string): Promise<Incident[]> {
-    if (isEspnId(id)) return [];
+    if (isEspnId(id)) {
+      return cached(`incidents:${id}`, TTL.incidents, async () => {
+        // ESPN não tem endpoint de incidentes: os lances já vêm no objeto
+        // do jogo (details do scoreboard/summary). O endpoint devolve esses
+        // + os persistidos em match_events (priming do polling), sem
+        // duplicar. Se o Supabase falhar, os do objeto ainda voltam — o
+        // endpoint nunca fica vazio por causa do banco.
+        const match = await this.match(id).catch(() => null);
+        const fromMatch = match?.incidents ?? [];
+        let stored: Incident[] = [];
+        try {
+          stored = await getStoredIncidents(id, match?.homeTeam?.name);
+        } catch (error) {
+          console.warn('[provider] match_events indisponível:', (error as Error).message);
+        }
+        return mergeMatchIncidents(fromMatch, stored);
+      });
+    }
     if (!isSofascoreId(id)) return [];
     return cached(`incidents:${id}`, TTL.incidents, async () => {
       const data = await fetchSofascore(`/event/${encodeURIComponent(id)}/incidents`, 5_000);
@@ -545,6 +789,15 @@ export class SofascoreProvider implements SportsDataProvider {
   }
 
   async statistics(id: string): Promise<MatchStats | null> {
+    if (isEspnId(id)) {
+      // Stats do summary ESPN (mesmo fetch do match(), cache compartilhado).
+      // Se o summary falhar ou não tiver dado real, propaga/retorna null —
+      // a rota responde null, nunca 500 e nunca número inventado.
+      return cached(`statistics:${id}`, TTL.match, async () => {
+        const summary = await fetchEspnSummary(id.slice('espn-'.length));
+        return parseEspnStatistics(summary);
+      });
+    }
     if (!isSofascoreId(id)) return null;
     return cached(`statistics:${id}`, TTL.match, async () => {
       const data = await fetchSofascore(`/event/${encodeURIComponent(id)}/statistics`, 5_000);
@@ -554,6 +807,12 @@ export class SofascoreProvider implements SportsDataProvider {
   }
 
   async lineups(id: string): Promise<MatchLineups | null> {
+    if (isEspnId(id)) {
+      return cached(`lineups:${id}`, TTL.match, async () => {
+        const summary = await fetchEspnSummary(id.slice('espn-'.length));
+        return parseEspnLineups(summary);
+      });
+    }
     if (!isSofascoreId(id)) return null;
     return cached(`lineups:${id}`, TTL.match, async () => {
       const data = await fetchSofascore(`/event/${encodeURIComponent(id)}/lineups`, 5_000);

@@ -1,0 +1,582 @@
+{
+  "id": "401882444",
+  "state": "post",
+  "teams": [
+    {
+      "homeAway": "home",
+      "name": "Athletic Club",
+      "score": "2"
+    },
+    {
+      "homeAway": "away",
+      "name": "Alavés",
+      "score": "2"
+    }
+  ],
+  "boxscore": [
+    {
+      "team": "Athletic Club",
+      "homeAway": "home",
+      "statistics": [
+        {
+          "name": "foulsCommitted",
+          "displayValue": "10",
+          "label": "Fouls"
+        },
+        {
+          "name": "yellowCards",
+          "displayValue": "2",
+          "label": "Yellow Cards"
+        },
+        {
+          "name": "redCards",
+          "displayValue": "0",
+          "label": "Red Cards"
+        },
+        {
+          "name": "offsides",
+          "displayValue": "2",
+          "label": "Offsides"
+        },
+        {
+          "name": "wonCorners",
+          "displayValue": "9",
+          "label": "Corner Kicks"
+        },
+        {
+          "name": "saves",
+          "displayValue": "1",
+          "label": "Saves"
+        },
+        {
+          "name": "possessionPct",
+          "displayValue": "72.6",
+          "label": "Possession"
+        },
+        {
+          "name": "totalShots",
+          "displayValue": "19",
+          "label": "SHOTS"
+        },
+        {
+          "name": "shotsOnTarget",
+          "displayValue": "9",
+          "label": "ON GOAL"
+        },
+        {
+          "name": "shotPct",
+          "displayValue": "0.5",
+          "label": "On Target %"
+        },
+        {
+          "name": "penaltyKickGoals",
+          "displayValue": "0",
+          "label": "Penalty Goals"
+        },
+        {
+          "name": "penaltyKickShots",
+          "displayValue": "0",
+          "label": "Penalty Kicks Taken"
+        },
+        {
+          "name": "accuratePasses",
+          "displayValue": "572",
+          "label": "Accurate Passes"
+        },
+        {
+          "name": "totalPasses",
+          "displayValue": "669",
+          "label": "Passes"
+        },
+        {
+          "name": "passPct",
+          "displayValue": "0.9",
+          "label": "Pass Completion %"
+        },
+        {
+          "name": "crossPct",
+          "displayValue": "0.0",
+          "label": "Cross %"
+        },
+        {
+          "name": "longballPct",
+          "displayValue": "0.0",
+          "label": "Long Balls %"
+        },
+        {
+          "name": "blockedShots",
+          "displayValue": "3",
+          "label": "Blocked Shots"
+        },
+        {
+          "name": "effectiveTackles",
+          "displayValue": "11",
+          "label": "Effective Tackles"
+        },
+        {
+          "name": "totalTackles",
+          "displayValue": "11",
+          "label": "Tackles"
+        },
+        {
+          "name": "tacklePct",
+          "displayValue": "1.0",
+          "label": "Tackle %"
+        },
+        {
+          "name": "effectiveClearance",
+          "displayValue": "0",
+          "label": "Effective Clearances"
+        },
+        {
+          "name": "totalClearance",
+          "displayValue": "12",
+          "label": "Clearances"
+        }
+      ]
+    },
+    {
+      "team": "Alavés",
+      "homeAway": "away",
+      "statistics": [
+        {
+          "name": "foulsCommitted",
+          "displayValue": "5",
+          "label": "Fouls"
+        },
+        {
+          "name": "yellowCards",
+          "displayValue": "3",
+          "label": "Yellow Cards"
+        },
+        {
+          "name": "redCards",
+          "displayValue": "0",
+          "label": "Red Cards"
+        },
+        {
+          "name": "offsides",
+          "displayValue": "0",
+          "label": "Offsides"
+        },
+        {
+          "name": "wonCorners",
+          "displayValue": "1",
+          "label": "Corner Kicks"
+        },
+        {
+          "name": "saves",
+          "displayValue": "6",
+          "label": "Saves"
+        },
+        {
+          "name": "possessionPct",
+          "displayValue": "27.4",
+          "label": "Possession"
+        },
+        {
+          "name": "totalShots",
+          "displayValue": "6",
+          "label": "SHOTS"
+        },
+        {
+          "name": "shotsOnTarget",
+          "displayValue": "3",
+          "label": "ON GOAL"
+        },
+        {
+          "name": "shotPct",
+          "displayValue": "0.5",
+          "label": "On Target %"
+        },
+        {
+          "name": "penaltyKickGoals",
+          "displayValue": "0",
+          "label": "Penalty Goals"
+        },
+        {
+          "name": "penaltyKickShots",
+          "displayValue": "0",
+          "label": "Penalty Kicks Taken"
+        },
+        {
+          "name": "accuratePasses",
+          "displayValue": "164",
+          "label": "Accurate Passes"
+        },
+        {
+          "name": "totalPasses",
+          "displayValue": "249",
+          "label": "Passes"
+        },
+        {
+          "name": "passPct",
+          "displayValue": "0.7",
+          "label": "Pass Completion %"
+        },
+        {
+          "name": "crossPct",
+          "displayValue": "0.0",
+          "label": "Cross %"
+        },
+        {
+          "name": "longballPct",
+          "displayValue": "0.0",
+          "label": "Long Balls %"
+        },
+        {
+          "name": "blockedShots",
+          "displayValue": "0",
+          "label": "Blocked Shots"
+        },
+        {
+          "name": "effectiveTackles",
+          "displayValue": "26",
+          "label": "Effective Tackles"
+        },
+        {
+          "name": "totalTackles",
+          "displayValue": "29",
+          "label": "Tackles"
+        },
+        {
+          "name": "tacklePct",
+          "displayValue": "0.9",
+          "label": "Tackle %"
+        },
+        {
+          "name": "effectiveClearance",
+          "displayValue": "0",
+          "label": "Effective Clearances"
+        },
+        {
+          "name": "totalClearance",
+          "displayValue": "33",
+          "label": "Clearances"
+        }
+      ]
+    }
+  ],
+  "rosters": [
+    {
+      "team": "Athletic Club",
+      "homeAway": "home",
+      "roster": [
+        {
+          "starter": true,
+          "jersey": "13",
+          "name": "Adriana Nanclares",
+          "position": "G",
+          "formationPlace": "1"
+        },
+        {
+          "starter": true,
+          "jersey": "4",
+          "name": "Bibiane Schulze Solano",
+          "position": "CD-L",
+          "formationPlace": "6"
+        },
+        {
+          "starter": true,
+          "jersey": "2",
+          "name": "Maddi Torre",
+          "position": "CD-R",
+          "formationPlace": "5"
+        },
+        {
+          "starter": true,
+          "jersey": "12",
+          "name": "Garazi Facila",
+          "position": "LB",
+          "formationPlace": "3"
+        },
+        {
+          "starter": true,
+          "jersey": "20",
+          "name": "Ane Elexpuru",
+          "position": "RB",
+          "formationPlace": "2"
+        },
+        {
+          "starter": true,
+          "jersey": "33",
+          "name": "Elene Gurtubay",
+          "position": "CM-L",
+          "formationPlace": "8"
+        },
+        {
+          "starter": true,
+          "jersey": "5",
+          "name": "Maite Valero",
+          "position": "CM-R",
+          "formationPlace": "4"
+        },
+        {
+          "starter": true,
+          "jersey": "18",
+          "name": "Sara Ortega",
+          "position": "LM",
+          "formationPlace": "11"
+        },
+        {
+          "starter": true,
+          "jersey": "17",
+          "name": "Daniela Agote",
+          "position": "RM",
+          "formationPlace": "7"
+        },
+        {
+          "starter": true,
+          "jersey": "7",
+          "name": "Jone Amezaga",
+          "position": "CF-L",
+          "formationPlace": "9"
+        },
+        {
+          "starter": true,
+          "jersey": "15",
+          "name": "Clara Pinedo",
+          "position": "CF-R",
+          "formationPlace": "10"
+        },
+        {
+          "starter": false,
+          "jersey": "10",
+          "name": "Patricia Zugasti",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "22",
+          "name": "Amaia Martínez",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "3",
+          "name": "Naia Landaluze",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "16",
+          "name": "Amaia Iribarren",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "8",
+          "name": "Ane Campos",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "11",
+          "name": "Ane Azkona",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "27",
+          "name": "Nerea Benito",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "19",
+          "name": "Vilariño",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "6",
+          "name": "Irene Oguiza",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "21",
+          "name": "Marina Artero",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "23",
+          "name": "Eider Arana",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "1",
+          "name": "Eunate Astralaga",
+          "position": "SUB",
+          "formationPlace": "0"
+        }
+      ]
+    },
+    {
+      "team": "Alavés",
+      "homeAway": "away",
+      "roster": [
+        {
+          "starter": true,
+          "jersey": "1",
+          "name": "Sofía Fuente",
+          "position": "G",
+          "formationPlace": "1"
+        },
+        {
+          "starter": true,
+          "jersey": "21",
+          "name": "Pichi",
+          "position": "CD-L",
+          "formationPlace": "6"
+        },
+        {
+          "starter": true,
+          "jersey": "5",
+          "name": "Inés Juan",
+          "position": "CD-R",
+          "formationPlace": "5"
+        },
+        {
+          "starter": true,
+          "jersey": "24",
+          "name": "Merche Izal",
+          "position": "LB",
+          "formationPlace": "3"
+        },
+        {
+          "starter": true,
+          "jersey": "2",
+          "name": "Laia Parera",
+          "position": "RB",
+          "formationPlace": "2"
+        },
+        {
+          "starter": true,
+          "jersey": "6",
+          "name": "Nayadet López",
+          "position": "CM-L",
+          "formationPlace": "8"
+        },
+        {
+          "starter": true,
+          "jersey": "12",
+          "name": "Kim Shin-Ji",
+          "position": "CM-R",
+          "formationPlace": "4"
+        },
+        {
+          "starter": true,
+          "jersey": "11",
+          "name": "Andrea Gómez",
+          "position": "LM",
+          "formationPlace": "11"
+        },
+        {
+          "starter": true,
+          "jersey": "20",
+          "name": "Ainhoa Guallar",
+          "position": "RM",
+          "formationPlace": "7"
+        },
+        {
+          "starter": true,
+          "jersey": "15",
+          "name": "Kumba Zainab Brima",
+          "position": "CF-L",
+          "formationPlace": "9"
+        },
+        {
+          "starter": true,
+          "jersey": "7",
+          "name": "Carmen Sobrón",
+          "position": "CF-R",
+          "formationPlace": "10"
+        },
+        {
+          "starter": false,
+          "jersey": "18",
+          "name": "Elene Viles",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "16",
+          "name": "Almudena Rivero",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "17",
+          "name": "Hanane Aït El Haj",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "10",
+          "name": "Laura Navajas",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "8",
+          "name": "Sarah Brasero",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "23",
+          "name": "Juliette Vidal",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "14",
+          "name": "Celia Ochoa",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "13",
+          "name": "Somea Polozen",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "9",
+          "name": "Reyes Moreno",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "4",
+          "name": "Amaya Garcia",
+          "position": "SUB",
+          "formationPlace": "0"
+        }
+      ]
+    }
+  ]
+}

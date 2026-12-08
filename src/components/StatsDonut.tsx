@@ -1,6 +1,6 @@
 import type { MatchStats } from '../types';
 
-export const STAT_ROWS: Array<{ label: string; get: (s: MatchStats) => [number, number]; format?: (v: number) => string }> = [
+export const STAT_ROWS: Array<{ label: string; get: (s: MatchStats) => [number, number] | undefined; format?: (v: number) => string }> = [
   { label: 'Posse de bola', get: (s) => s.possession, format: (v) => `${v}%` },
   { label: 'Finalizações', get: (s) => s.shotsTotal },
   { label: 'Finalizações no gol', get: (s) => s.shotsOnTarget },
@@ -77,7 +77,11 @@ export default function StatsDonut({
 
       <div className="stats-bars">
         {STAT_ROWS.map((row) => {
-          const [h, a] = row.get(stats);
+          // Linha sem dado na fonte (ex.: "Grandes chances" na ESPN) é
+          // omitida — nunca renderiza 0 inventado.
+          const pair = row.get(stats);
+          if (!pair) return null;
+          const [h, a] = pair;
           const sum = h + a || 1;
           const fmt = row.format ?? ((v: number) => String(v));
           return (

@@ -1,0 +1,80 @@
+{
+  "id": "401915289",
+  "state": "pre",
+  "teams": [
+    {
+      "homeAway": "home",
+      "name": "AEK Athens"
+    },
+    {
+      "homeAway": "away",
+      "name": "Galatasaray"
+    }
+  ],
+  "boxscore": [
+    {
+      "team": "AEK Athens",
+      "homeAway": "home",
+      "statistics": [
+        {
+          "name": "goalDifference",
+          "displayValue": "-7",
+          "label": "Goal Difference"
+        },
+        {
+          "name": "totalGoals",
+          "displayValue": "5",
+          "label": "Total Goals"
+        },
+        {
+          "name": "goalAssists",
+          "displayValue": "4",
+          "label": "Assists"
+        },
+        {
+          "name": "goalsConceded",
+          "displayValue": "12",
+          "label": "Goals Against"
+        }
+      ]
+    },
+    {
+      "team": "Galatasaray",
+      "homeAway": "away",
+      "statistics": [
+        {
+          "name": "goalDifference",
+          "displayValue": "0",
+          "label": "Goal Difference"
+        },
+        {
+          "name": "totalGoals",
+          "displayValue": "9",
+          "label": "Total Goals"
+        },
+        {
+          "name": "goalAssists",
+          "displayValue": "4",
+          "label": "Assists"
+        },
+        {
+          "name": "goalsConceded",
+          "displayValue": "9",
+          "label": "Goals Against"
+        }
+      ]
+    }
+  ],
+  "rosters": [
+    {
+      "team": "AEK Athens",
+      "homeAway": "home",
+      "roster": []
+    },
+    {
+      "team": "Galatasaray",
+      "homeAway": "away",
+      "roster": []
+    }
+  ]
+}

@@ -74,7 +74,9 @@ export interface MatchStats {
   fouls: [number, number];
   yellowCards: [number, number];
   redCards: [number, number];
-  bigChances: [number, number];
+  // A ESPN não fornece "grandes chances": quando a fonte não tem o dado,
+  // o campo fica ausente (nunca [0, 0] inventado) e o frontend omite a linha.
+  bigChances?: [number, number];
   passes: [number, number];
   passAccuracy: [number, number];
 }
@@ -83,7 +85,9 @@ export interface LineupPlayer {
   id: number | string;
   name: string;
   number: number;
-  position: 'G' | 'D' | 'M' | 'A';
+  // 'SUB' = reserva cuja posição a fonte não informa (ESPN marca todo o
+  // banco como SUB). Titulares sempre têm posição real (G/D/M/A).
+  position: 'G' | 'D' | 'M' | 'A' | 'SUB';
   rating?: number;
   captain?: boolean;
 }

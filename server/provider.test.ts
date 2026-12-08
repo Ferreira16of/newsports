@@ -3,12 +3,15 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearProviderCache,
+  dedupeIncidents,
   fromEspn,
   fromSofascore,
+  mergeMatchIncidents,
   parseSofascoreLineups,
   parseSofascoreStatistics,
   sportsProvider,
 } from './provider.js';
+import type { Incident } from '../src/types.js';
 
 describe('fromEspn — id prefixado e mapeamento', () => {
   const espnEvent = {
@@ -231,5 +234,219 @@ describe('calendar/live — falha do upstream não vira "0 jogos" cacheado', () 
     assert.equal(list.length, 1);
     assert.equal(list[0].homeTeam.name, 'Barcelona');
     assert.equal(list[0].status, 'inprogress');
+  });
+});
+
+describe('fromEspn — logos do summary + incidentes (caso espn-401915290)', () => {
+  // Formato REAL do summary ESPN 2026-12-08: o time NÃO traz `logo`
+  // (string, como no scoreboard) e sim `logos` (array com href); o detalhe
+  // não traz `id`/`type`/`athletesInvolved` e sim `scoringPlay` +
+  // `participants[0].athlete.displayName`.
+  const summaryCompetition = {
+    date: '2026-12-08T17:45:00Z',
+    league: { id: '775', name: 'UEFA Champions League', slug: 'uefa.champions' },
+    competitors: [
+      {
+        homeAway: 'home',
+        score: '1',
+        team: {
+          id: '510',
+          displayName: 'Viking FK',
+          abbreviation: 'VFK',
+          logos: [
+            { href: 'https://a.espncdn.com/i/teamlogos/soccer/500/510.png', rel: ['full', 'default'] },
+            { href: 'https://a.espncdn.com/i/teamlogos/soccer/500-dark/510.png', rel: ['full', 'dark'] },
+          ],
+        },
+      },
+      {
+        homeAway: 'away',
+        score: '0',
+        team: {
+          id: '142',
+          displayName: 'Feyenoord Rotterdam',
+          abbreviation: 'FEY',
+          logos: [
+            { href: 'https://a.espncdn.com/i/teamlogos/soccer/500/142.png', rel: ['full', 'default'] },
+            { href: 'https://a.espncdn.com/i/teamlogos/soccer/500-dark/142.png', rel: ['full', 'dark'] },
+          ],
+        },
+      },
+    ],
+    status: {
+      type: { state: 'in', completed: false, detail: "20'", shortDetail: "20'", displayClock: "20'" },
+    },
+    details: [
+      {
+        clock: { value: 738, displayValue: "13'" },
+        scoringPlay: true,
+        team: { id: '510' },
+        participants: [{ athlete: { id: '280963', displayName: 'Kristoffer Askildsen' } }],
+      },
+    ],
+  };
+
+  it('detalhe ESPN inclui as logos (lidas de team.logos, mesmas URLs do live)', () => {
+    const m = fromEspn({
+      id: '401915290',
+      competitions: [summaryCompetition],
+      status: summaryCompetition.status,
+      date: summaryCompetition.date,
+      league: { id: '775', name: 'UEFA Champions League' },
+    });
+    assert.equal(m.homeTeam.logo, 'https://a.espncdn.com/i/teamlogos/soccer/500/510.png');
+    assert.equal(m.awayTeam.logo, 'https://a.espncdn.com/i/teamlogos/soccer/500/142.png');
+  });
+
+  it('sem logo nem logos, constrói a URL do CDN a partir do id do time; sem id numérico, fica undefined', () => {
+    const noLogo = (id: string): Record<string, unknown> => ({
+      id: '401915290',
+      competitions: [
+        {
+          ...summaryCompetition,
+          competitors: [
+            { homeAway: 'home', score: '1', team: { id, displayName: 'Viking FK', abbreviation: 'VFK' } },
+            { homeAway: 'away', score: '0', team: { id: 'XYZ', displayName: 'Feyenoord Rotterdam', abbreviation: 'FEY' } },
+          ],
+        },
+      ],
+      status: summaryCompetition.status,
+      date: summaryCompetition.date,
+    });
+    const m = fromEspn(noLogo('510'));
+    assert.equal(m.homeTeam.logo, 'https://a.espncdn.com/i/teamlogos/soccer/500/510.png');
+    assert.equal(m.awayTeam.logo, undefined);
+  });
+
+  it('gol do summary vira incidente com id espn-detail-0-738, aos 12, com o artilheiro', () => {
+    const m = fromEspn({
+      id: '401915290',
+      competitions: [summaryCompetition],
+      status: summaryCompetition.status,
+      date: summaryCompetition.date,
+      league: { id: '775', name: 'UEFA Champions League' },
+    });
+    const incidents = m.incidents ?? [];
+    assert.equal(incidents.length, 1);
+    const goal = incidents[0];
+    assert.equal(goal.id, 'espn-detail-0-738');
+    assert.equal(goal.type, 'goal');
+    assert.equal(goal.time, 12);
+    assert.equal(goal.isHome, true);
+    assert.equal(goal.player?.name, 'Kristoffer Askildsen');
+  });
+});
+
+describe('incidents() ESPN — lances do objeto do jogo + dedup com persistidos', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    clearProviderCache();
+  });
+
+  const summaryBody = {
+    header: {
+      id: '401915290',
+      competitions: [
+        {
+          date: '2026-12-08T17:45:00Z',
+          league: { id: '775', name: 'UEFA Champions League', slug: 'uefa.champions' },
+          competitors: [
+            {
+              homeAway: 'home',
+              score: '1',
+              team: {
+                id: '510',
+                displayName: 'Viking FK',
+                abbreviation: 'VFK',
+                logos: [
+                  { href: 'https://a.espncdn.com/i/teamlogos/soccer/500/510.png', rel: ['full', 'default'] },
+                ],
+              },
+            },
+            {
+              homeAway: 'away',
+              score: '0',
+              team: {
+                id: '142',
+                displayName: 'Feyenoord Rotterdam',
+                abbreviation: 'FEY',
+                logos: [
+                  { href: 'https://a.espncdn.com/i/teamlogos/soccer/500/142.png', rel: ['full', 'default'] },
+                ],
+              },
+            },
+          ],
+          status: {
+            type: { state: 'in', completed: false, detail: "20'", shortDetail: "20'", displayClock: "20'" },
+          },
+          details: [
+            {
+              clock: { value: 738, displayValue: "13'" },
+              scoringPlay: true,
+              team: { id: '510' },
+              participants: [{ athlete: { id: '280963', displayName: 'Kristoffer Askildsen' } }],
+            },
+          ],
+        },
+      ],
+      league: { id: '775', name: 'UEFA Champions League' },
+    },
+  };
+
+  it('o gol do objeto do jogo aparece no endpoint (a linha do tempo o exibe)', async () => {
+    clearProviderCache();
+    // O Supabase real não participa do teste: aponta para um destino
+    // morto e o provider cai no catch (só os lances do objeto voltam).
+    const savedUrl = process.env.SUPABASE_URL;
+    const savedKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.SUPABASE_URL = 'http://127.0.0.1:1';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-key';
+    try {
+      globalThis.fetch = (async (url: string) => {
+        if (String(url).includes('/summary?')) {
+          return { ok: true, text: async () => JSON.stringify(summaryBody) };
+        }
+        throw new Error(`fetch inesperado em ${url}`);
+      }) as unknown as typeof fetch;
+      const list = await sportsProvider.incidents('espn-401915290');
+      assert.equal(list.length, 1);
+      assert.equal(list[0].id, 'espn-detail-0-738');
+      assert.equal(list[0].type, 'goal');
+      assert.equal(list[0].time, 12);
+      assert.equal(list[0].isHome, true);
+      assert.equal(list[0].player?.name, 'Kristoffer Askildsen');
+    } finally {
+      if (savedUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = savedUrl;
+      if (savedKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      else process.env.SUPABASE_SERVICE_ROLE_KEY = savedKey;
+    }
+  });
+
+  it('dedup: mesmo lance no objeto e persistido aparece uma só vez', () => {
+    const goal: Incident = {
+      id: 'espn-detail-0-738',
+      type: 'goal',
+      time: 12,
+      isHome: true,
+      player: { name: 'Kristoffer Askildsen' },
+    };
+    const storedCopy: Incident = { ...goal };
+    assert.equal(mergeMatchIncidents([goal], [storedCopy]).length, 1);
+    // Mesmo lance com id diferente (outra fonte) também funde.
+    const storedOtherId: Incident = { ...goal, id: 'espn-detail-738' };
+    assert.equal(mergeMatchIncidents([goal], [storedOtherId]).length, 1);
+    // Lances distintos no mesmo minuto, para jogadores diferentes, ficam.
+    const otherGoal: Incident = {
+      id: 'espn-detail-1-738',
+      type: 'goal',
+      time: 12,
+      isHome: true,
+      player: { name: 'Outro Jogador' },
+    };
+    assert.equal(dedupeIncidents([goal, otherGoal]).length, 2);
+    assert.equal(dedupeIncidents([goal, goal]).length, 1);
   });
 });

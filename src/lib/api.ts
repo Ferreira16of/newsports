@@ -205,7 +205,7 @@ function normalizeStats(raw: unknown): MatchStats | null {
     return [0, 0];
   };
   if (Object.keys(items).length === 0) return null;
-  return {
+  const stats: MatchStats = {
     possession: pick('Ball possession', 'Possession', 'possession'),
     shotsTotal: pick('Total shots', 'Shots', 'shotsTotal'),
     shotsOnTarget: pick('Shots on target', 'shotsOnTarget'),
@@ -213,16 +213,31 @@ function normalizeStats(raw: unknown): MatchStats | null {
     fouls: pick('Fouls', 'fouls'),
     yellowCards: pick('Yellow cards', 'yellowCards'),
     redCards: pick('Red cards', 'redCards'),
-    bigChances: pick('Big chances', 'bigChances'),
     passes: pick('Passes', 'Total passes', 'passes'),
     passAccuracy: pick('Accurate passes', 'Pass accuracy', 'passAccuracy'),
   };
+  // "Grandes chances" só existe quando a fonte trouxe o dado: sem ele,
+  // o campo fica ausente e o StatsDonut omite a linha (nunca 0 inventado).
+  if (items['Big chances'] || items['bigChances']) {
+    stats.bigChances = pick('Big chances', 'bigChances');
+  }
+  return stats;
 }
 
 function normalizeLineupPlayer(raw: Record<string, unknown>): LineupPlayer {
-  const posRaw = String(raw.position ?? 'M').toUpperCase();
+  // Abreviações ESPN (CD-L, LB, RM, LF, SUB...) e Sofascore (G/D/M/F):
+  // 'SUB' é preservado — é o banco cuja posição a fonte não informa.
+  const posRaw = String(raw.position ?? 'M').toUpperCase().replace(/-[LR]$/, '');
   const position: LineupPlayer['position'] =
-    posRaw === 'G' ? 'G' : posRaw === 'D' ? 'D' : posRaw === 'F' || posRaw === 'A' ? 'A' : 'M';
+    posRaw === 'G' || posRaw === 'GK'
+      ? 'G'
+      : posRaw === 'SUB'
+        ? 'SUB'
+        : ['D', 'CD', 'CB', 'LB', 'RB', 'LWB', 'RWB', 'WB'].includes(posRaw)
+          ? 'D'
+          : ['F', 'FW', 'LF', 'RF', 'LW', 'RW', 'ST', 'CF', 'A'].includes(posRaw)
+            ? 'A'
+            : 'M';
   const player = (raw.player ?? raw) as Record<string, unknown>;
   return {
     id: (player.id as number | string) ?? (raw.id as number | string) ?? Math.random().toString(36).slice(2),

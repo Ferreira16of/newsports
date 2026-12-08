@@ -399,6 +399,50 @@ export async function getKnownIncidentIds(externalMatchId: string): Promise<Set<
   return new Set((data ?? []).map((r) => String((r as Record<string, unknown>).external_event_id)));
 }
 
+const INCIDENT_TYPES = new Set([
+  'goal',
+  'yellowCard',
+  'redCard',
+  'yellowRedCard',
+  'substitution',
+  'var',
+  'period',
+  'penaltyMissed',
+]);
+
+/**
+ * Incidentes persistidos em match_events para a partida (priming do
+ * polling). `homeTeamName` resolve o lado, pois a linha guarda o nome do
+ * time; sem ele, isHome fica false (o chamador normalmente tem o objeto
+ * do jogo). Tipo desconhecido vira 'period' (a linha do tempo o filtra).
+ */
+export async function getStoredIncidents(
+  externalMatchId: string,
+  homeTeamName?: string,
+): Promise<Incident[]> {
+  const match = await getMatchByExternalId(externalMatchId);
+  if (!match) return [];
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from('match_events')
+    .select('external_event_id, type, minute, player, team, description')
+    .eq('match_id', match.id)
+    .order('minute', { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map((r) => {
+    const row = r as Record<string, unknown>;
+    const type = INCIDENT_TYPES.has(String(row.type)) ? (row.type as Incident['type']) : 'period';
+    return {
+      id: String(row.external_event_id),
+      type,
+      time: Number(row.minute ?? 0),
+      isHome: homeTeamName ? String(row.team ?? '') === homeTeamName : false,
+      player: row.player ? { name: String(row.player) } : undefined,
+      text: row.description ? String(row.description) : undefined,
+    };
+  });
+}
+
 export async function registerIncident(
   externalMatchId: string,
   incident: Incident,

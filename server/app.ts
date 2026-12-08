@@ -101,12 +101,14 @@ app.get('/api/match/:id/incidents', async (req: Request, res: Response) => {
   }
 });
 
-// Estatísticas / escalações: sem dado real verificado, a rota retorna null
-// (nunca inventa números nem escalação). Ver server/ENDPOINTS_TESTADOS.md.
+// Estatísticas / escalações: id ESPN usa o summary (dado real da mesma
+// fonte do detalhe); id Sofascore usa o caminho atual (null enquanto o
+// Sofascore estiver bloqueado). Sem dado real, a rota retorna null — nunca
+// inventa números nem escalação. Ver server/ENDPOINTS_TESTADOS.md e
+// server/SOFASCORE_INVESTIGACAO_2026-12-08.md §4.
 app.get('/api/match/:id/statistics', async (req: Request, res: Response) => {
-  if (!isSofascoreId(req.params.id)) {
-    if (!isEspnId(req.params.id)) return res.status(400).json({ error: 'ID inválido.' });
-    return res.json(null);
+  if (!isSofascoreId(req.params.id) && !isEspnId(req.params.id)) {
+    return res.status(400).json({ error: 'ID inválido.' });
   }
   try {
     res.json((await sportsProvider.statistics(req.params.id)) ?? null);
@@ -117,9 +119,8 @@ app.get('/api/match/:id/statistics', async (req: Request, res: Response) => {
 });
 
 app.get('/api/match/:id/lineups', async (req: Request, res: Response) => {
-  if (!isSofascoreId(req.params.id)) {
-    if (!isEspnId(req.params.id)) return res.status(400).json({ error: 'ID inválido.' });
-    return res.json(null);
+  if (!isSofascoreId(req.params.id) && !isEspnId(req.params.id)) {
+    return res.status(400).json({ error: 'ID inválido.' });
   }
   try {
     res.json((await sportsProvider.lineups(req.params.id)) ?? null);

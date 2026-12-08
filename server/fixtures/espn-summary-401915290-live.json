@@ -1,0 +1,646 @@
+{
+  "id": "401915290",
+  "state": "in",
+  "teams": [
+    {
+      "homeAway": "home",
+      "name": "Viking FK",
+      "score": "1"
+    },
+    {
+      "homeAway": "away",
+      "name": "Feyenoord Rotterdam",
+      "score": "0"
+    }
+  ],
+  "boxscore": [
+    {
+      "team": "Viking FK",
+      "homeAway": "home",
+      "statistics": [
+        {
+          "name": "foulsCommitted",
+          "displayValue": "2",
+          "label": "Fouls"
+        },
+        {
+          "name": "yellowCards",
+          "displayValue": "0",
+          "label": "Yellow Cards"
+        },
+        {
+          "name": "redCards",
+          "displayValue": "0",
+          "label": "Red Cards"
+        },
+        {
+          "name": "offsides",
+          "displayValue": "1",
+          "label": "Offsides"
+        },
+        {
+          "name": "wonCorners",
+          "displayValue": "2",
+          "label": "Corner Kicks"
+        },
+        {
+          "name": "saves",
+          "displayValue": "0",
+          "label": "Saves"
+        },
+        {
+          "name": "possessionPct",
+          "displayValue": "48.6",
+          "label": "Possession"
+        },
+        {
+          "name": "totalShots",
+          "displayValue": "6",
+          "label": "SHOTS"
+        },
+        {
+          "name": "shotsOnTarget",
+          "displayValue": "1",
+          "label": "ON GOAL"
+        },
+        {
+          "name": "shotPct",
+          "displayValue": "0.2",
+          "label": "On Target %"
+        },
+        {
+          "name": "penaltyKickGoals",
+          "displayValue": "0",
+          "label": "Penalty Goals"
+        },
+        {
+          "name": "penaltyKickShots",
+          "displayValue": "0",
+          "label": "Penalty Kicks Taken"
+        },
+        {
+          "name": "accuratePasses",
+          "displayValue": "82",
+          "label": "Accurate Passes"
+        },
+        {
+          "name": "totalPasses",
+          "displayValue": "96",
+          "label": "Passes"
+        },
+        {
+          "name": "passPct",
+          "displayValue": "0.9",
+          "label": "Pass Completion %"
+        },
+        {
+          "name": "accurateCrosses",
+          "displayValue": "2",
+          "label": "Accurate Crosses"
+        },
+        {
+          "name": "totalCrosses",
+          "displayValue": "6",
+          "label": "Crosses"
+        },
+        {
+          "name": "crossPct",
+          "displayValue": "0.3",
+          "label": "Cross %"
+        },
+        {
+          "name": "totalLongBalls",
+          "displayValue": "8",
+          "label": "Long Balls"
+        },
+        {
+          "name": "accurateLongBalls",
+          "displayValue": "4",
+          "label": "Accurate Long Balls"
+        },
+        {
+          "name": "longballPct",
+          "displayValue": "0.5",
+          "label": "Long Balls %"
+        },
+        {
+          "name": "blockedShots",
+          "displayValue": "3",
+          "label": "Blocked Shots"
+        },
+        {
+          "name": "effectiveTackles",
+          "displayValue": "1",
+          "label": "Effective Tackles"
+        },
+        {
+          "name": "totalTackles",
+          "displayValue": "1",
+          "label": "Tackles"
+        },
+        {
+          "name": "tacklePct",
+          "displayValue": "1.0",
+          "label": "Tackle %"
+        },
+        {
+          "name": "interceptions",
+          "displayValue": "4",
+          "label": "Interceptions"
+        },
+        {
+          "name": "effectiveClearance",
+          "displayValue": "1",
+          "label": "Effective Clearances"
+        },
+        {
+          "name": "totalClearance",
+          "displayValue": "1",
+          "label": "Clearances"
+        }
+      ]
+    },
+    {
+      "team": "Feyenoord Rotterdam",
+      "homeAway": "away",
+      "statistics": [
+        {
+          "name": "foulsCommitted",
+          "displayValue": "2",
+          "label": "Fouls"
+        },
+        {
+          "name": "yellowCards",
+          "displayValue": "0",
+          "label": "Yellow Cards"
+        },
+        {
+          "name": "redCards",
+          "displayValue": "0",
+          "label": "Red Cards"
+        },
+        {
+          "name": "offsides",
+          "displayValue": "0",
+          "label": "Offsides"
+        },
+        {
+          "name": "wonCorners",
+          "displayValue": "0",
+          "label": "Corner Kicks"
+        },
+        {
+          "name": "saves",
+          "displayValue": "0",
+          "label": "Saves"
+        },
+        {
+          "name": "possessionPct",
+          "displayValue": "51.4",
+          "label": "Possession"
+        },
+        {
+          "name": "totalShots",
+          "displayValue": "1",
+          "label": "SHOTS"
+        },
+        {
+          "name": "shotsOnTarget",
+          "displayValue": "0",
+          "label": "ON GOAL"
+        },
+        {
+          "name": "shotPct",
+          "displayValue": "0.0",
+          "label": "On Target %"
+        },
+        {
+          "name": "penaltyKickGoals",
+          "displayValue": "0",
+          "label": "Penalty Goals"
+        },
+        {
+          "name": "penaltyKickShots",
+          "displayValue": "0",
+          "label": "Penalty Kicks Taken"
+        },
+        {
+          "name": "accuratePasses",
+          "displayValue": "91",
+          "label": "Accurate Passes"
+        },
+        {
+          "name": "totalPasses",
+          "displayValue": "106",
+          "label": "Passes"
+        },
+        {
+          "name": "passPct",
+          "displayValue": "0.9",
+          "label": "Pass Completion %"
+        },
+        {
+          "name": "accurateCrosses",
+          "displayValue": "0",
+          "label": "Accurate Crosses"
+        },
+        {
+          "name": "totalCrosses",
+          "displayValue": "0",
+          "label": "Crosses"
+        },
+        {
+          "name": "crossPct",
+          "displayValue": "0.0",
+          "label": "Cross %"
+        },
+        {
+          "name": "totalLongBalls",
+          "displayValue": "8",
+          "label": "Long Balls"
+        },
+        {
+          "name": "accurateLongBalls",
+          "displayValue": "5",
+          "label": "Accurate Long Balls"
+        },
+        {
+          "name": "longballPct",
+          "displayValue": "0.6",
+          "label": "Long Balls %"
+        },
+        {
+          "name": "blockedShots",
+          "displayValue": "0",
+          "label": "Blocked Shots"
+        },
+        {
+          "name": "effectiveTackles",
+          "displayValue": "1",
+          "label": "Effective Tackles"
+        },
+        {
+          "name": "totalTackles",
+          "displayValue": "3",
+          "label": "Tackles"
+        },
+        {
+          "name": "tacklePct",
+          "displayValue": "0.3",
+          "label": "Tackle %"
+        },
+        {
+          "name": "interceptions",
+          "displayValue": "2",
+          "label": "Interceptions"
+        },
+        {
+          "name": "effectiveClearance",
+          "displayValue": "6",
+          "label": "Effective Clearances"
+        },
+        {
+          "name": "totalClearance",
+          "displayValue": "6",
+          "label": "Clearances"
+        }
+      ]
+    }
+  ],
+  "rosters": [
+    {
+      "team": "Viking FK",
+      "homeAway": "home",
+      "roster": [
+        {
+          "starter": true,
+          "jersey": "1",
+          "name": "Arild Østbø",
+          "position": "G",
+          "formationPlace": "1"
+        },
+        {
+          "starter": true,
+          "jersey": "27",
+          "name": "Jesper Daland",
+          "position": "CD-L",
+          "formationPlace": "6"
+        },
+        {
+          "starter": true,
+          "jersey": "6",
+          "name": "Gianni Stensness",
+          "position": "CD-R",
+          "formationPlace": "5"
+        },
+        {
+          "starter": true,
+          "jersey": "28",
+          "name": "Kristoffer Haugen",
+          "position": "LB",
+          "formationPlace": "3"
+        },
+        {
+          "starter": true,
+          "jersey": "5",
+          "name": "Henrik Heggheim",
+          "position": "RB",
+          "formationPlace": "2"
+        },
+        {
+          "starter": true,
+          "jersey": "29",
+          "name": "Tobias Moi",
+          "position": "CM",
+          "formationPlace": "4"
+        },
+        {
+          "starter": true,
+          "jersey": "7",
+          "name": "Kristoffer Askildsen",
+          "position": "LM",
+          "formationPlace": "8"
+        },
+        {
+          "starter": true,
+          "jersey": "16",
+          "name": "Henrik Bjørdal",
+          "position": "RM",
+          "formationPlace": "7"
+        },
+        {
+          "starter": true,
+          "jersey": "22",
+          "name": "Erik Botheim",
+          "position": "F",
+          "formationPlace": "9"
+        },
+        {
+          "starter": true,
+          "jersey": "10",
+          "name": "Zlatko Tripic",
+          "position": "LF",
+          "formationPlace": "11"
+        },
+        {
+          "starter": true,
+          "jersey": "20",
+          "name": "Peter Christiansen",
+          "position": "RF",
+          "formationPlace": "10"
+        },
+        {
+          "starter": false,
+          "jersey": "24",
+          "name": "Vetle Auklend",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "17",
+          "name": "Essien Bassey",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "19",
+          "name": "Amin Cosic",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "23",
+          "name": "Niklas Fuglestad",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "3",
+          "name": "Viljar Vevatne",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "2",
+          "name": "Herman Haugen",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "14",
+          "name": "Veton Berisha",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "33",
+          "name": "Jakob Segadal Hansen",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "26",
+          "name": "Simen Kvia-Egeskog",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "8",
+          "name": "Joe Bell",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "30",
+          "name": "Lubomir Belko",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "11",
+          "name": "Romano Postema",
+          "position": "SUB",
+          "formationPlace": "0"
+        }
+      ]
+    },
+    {
+      "team": "Feyenoord Rotterdam",
+      "homeAway": "away",
+      "roster": [
+        {
+          "starter": true,
+          "jersey": "33",
+          "name": "Florian Kastenmeier",
+          "position": "G",
+          "formationPlace": "1"
+        },
+        {
+          "starter": true,
+          "jersey": "35",
+          "name": "Mika Mármol",
+          "position": "CD-L",
+          "formationPlace": "6"
+        },
+        {
+          "starter": true,
+          "jersey": "24",
+          "name": "Thijs Kraaijeveld",
+          "position": "CD-R",
+          "formationPlace": "5"
+        },
+        {
+          "starter": true,
+          "jersey": "16",
+          "name": "Javi López",
+          "position": "LB",
+          "formationPlace": "3"
+        },
+        {
+          "starter": true,
+          "jersey": "26",
+          "name": "Givairo Read",
+          "position": "RB",
+          "formationPlace": "2"
+        },
+        {
+          "starter": true,
+          "jersey": "34",
+          "name": "Charles Vanhoutte",
+          "position": "CM",
+          "formationPlace": "4"
+        },
+        {
+          "starter": true,
+          "jersey": "28",
+          "name": "Oussama Targhaline",
+          "position": "LM",
+          "formationPlace": "8"
+        },
+        {
+          "starter": true,
+          "jersey": "10",
+          "name": "Luciano Valente",
+          "position": "RM",
+          "formationPlace": "7"
+        },
+        {
+          "starter": true,
+          "jersey": "19",
+          "name": "Nacho Ferri",
+          "position": "F",
+          "formationPlace": "9"
+        },
+        {
+          "starter": true,
+          "jersey": "17",
+          "name": "Reiss Nelson",
+          "position": "LF",
+          "formationPlace": "11"
+        },
+        {
+          "starter": true,
+          "jersey": "57",
+          "name": "Jerayno Schaken",
+          "position": "RF",
+          "formationPlace": "10"
+        },
+        {
+          "starter": false,
+          "jersey": "11",
+          "name": "Gonçalo Borges",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "5",
+          "name": "Gijs Smal",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "20",
+          "name": "Mats Deijl",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "49",
+          "name": "Shaqueel Van Persie",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "4",
+          "name": "Tsuyoshi Watanabe",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "22",
+          "name": "Tobias van den Elshout",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "7",
+          "name": "Jakub Moder",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "14",
+          "name": "Sem Steijn",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "27",
+          "name": "Gaoussou Diarra",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "1",
+          "name": "Tjark Ernst",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "39",
+          "name": "Liam Bossin",
+          "position": "SUB",
+          "formationPlace": "0"
+        },
+        {
+          "starter": false,
+          "jersey": "8",
+          "name": "Gjivai Zechiël",
+          "position": "SUB",
+          "formationPlace": "0"
+        }
+      ]
+    }
+  ]
+}
