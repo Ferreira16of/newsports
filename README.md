@@ -2,7 +2,7 @@
 
 Portal esportivo: notícias, notas rápidas, placares de futebol ao vivo, calendário de jogos e notificações. O jogo acontece aqui.
 
-**Stack:** Vite + React 19 + TypeScript + Tailwind 4 · Express (funções serverless Node na Vercel) · Supabase (Postgres) · Web Push (VAPID) · Vercel Cron.
+**Stack:** Vite + React 19 + TypeScript + Tailwind 4 · Express (funções serverless Node na Vercel) · Supabase (Postgres) · Web Push (VAPID) · Agendador externo (1/min).
 
 ## Estrutura
 
@@ -51,7 +51,7 @@ Scripts: `dev`, `build`, `start`, `lint` (`tsc --noEmit`), `test` (`node --impor
 
 O projeto Vercel **já existe** (importado de `Ferreira16of/newsports`, branch `main`). Para reconfigurar:
 
-1. `vercel.json` já define build (`npm run build`), `outputDirectory: dist`, rewrites da SPA e o cron `* * * * *` em `/api/cron`.
+1. `vercel.json` já define build (`npm run build`), `outputDirectory: dist` e rewrites da SPA. O polling é feito por um agendador externo que chama `GET /api/cron` a cada minuto — o plano Hobby da Vercel só permite cron 1x/dia, então o cron **não** vai no `vercel.json` (se for, o deploy é recusado com erro).
 2. Em **Settings → Environment Variables**, configure todas as variáveis da tabela acima (valores do `.env` local; o `ADMIN_TOKEN` e o `CRON_SECRET` atuais estão lá).
 3. Deploy da `main`. Confira `/api/health` e os logs do cron.
 
@@ -63,7 +63,7 @@ Navegador ──15s──> /api (Vercel) ──cache──> Supabase (matches, a
                      └─> Sofascore (ao vivo) ──fallback──> ESPN (ao vivo + calendário)
 ```
 
-- **Polling backend → fonte: 1 vez por minuto** via `/api/cron` (mínimo do Vercel Cron). O frontend atualiza a cada 15 s a partir da **nossa** API/cache, nunca direto na Sofascore.
+- **Polling backend → fonte: 1 vez por minuto** via `/api/cron` (agendador externo; o Vercel Cron do plano Hobby só permite 1x/dia). O frontend atualiza a cada 15 s a partir da **nossa** API/cache, nunca direto na Sofascore.
 - **Dedup:** placar anterior x atual detecta gol; cada incidente tem `external_event_id` único por partida (`match_events`, unique) — só o novo gera notificação. Na primeira leitura de uma partida os incidentes são registrados sem notificar (priming persistido no banco, não em memória).
 - **Status:** notstarted, 1st_half, halftime, 2nd_half, extratime, penalties, finished, canceled, postponed. Partidas finalizadas saem do ao vivo e param o polling intensivo.
 - **Notificações:** publicar matéria cria `NEW_ARTICLE` (dedupe por slug); gol/cartão/início/intervalo/fim criam notificações com `dedupe_key`. Web Push via service worker (`public/sw.js`) + fan-out por prefs e times/partidas seguidos. Sem service worker ativo, as notificações aparecem in-app (`/api/notifications`).
@@ -78,7 +78,7 @@ Navegador ──15s──> /api (Vercel) ──cache──> Supabase (matches, a
 
 ## Desvios do pedido original (com motivo)
 
-1. **Polling de 10 s → 1 min (backend) + 15 s (frontend):** o Vercel Cron não roda abaixo de 1 minuto. O placar na tela continua rápido porque o frontend consulta nosso cache a cada 15 s.
+1. **Polling de 10 s → 1 min (backend) + 15 s (frontend):** o plano Hobby da Vercel só permite cron 1x/dia, então o polling usa um agendador externo que chama `GET /api/cron` a cada minuto. O placar na tela continua rápido porque o frontend consulta nosso cache a cada 15 s.
 2. **Calendário via ESPN, não Sofascore:** o endpoint de agenda da Sofascore é 404; o ESPN scoreboard por data cobre todas as competições sem hardcode.
 3. **Estatísticas e escalações retornam `null` hoje:** impossível validar com dados reais desta VM (Sofascore 403/corpo vazio). O código antigo tinha estatísticas e escalações padrão **inventadas** — deliberadamente não reaproveitadas. O parse é defensivo e as abas mostram "indisponível" quando não há dado real.
 4. **Minutos nunca inventados:** o código antigo retornava `"38'"`/`"71'"` como padrão; agora o minuto só vem do dado bruto.

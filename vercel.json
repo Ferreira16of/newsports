@@ -1,1 +1,1 @@
-{"buildCommand":"npm run build","crons":[{"path":"/api/cron","schedule":"* * * * *"}],"outputDirectory":"dist","rewrites":[{"destination":"/index.html","source":"/((?!api/).*)"}],"version":2}
+{"buildCommand":"npm run build","outputDirectory":"dist","rewrites":[{"destination":"/index.html","source":"/((?!api/).*)"}],"version":2}
