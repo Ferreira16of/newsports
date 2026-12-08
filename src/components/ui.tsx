@@ -127,15 +127,15 @@ export function LiveMatchRow({ match }: { match: Match }) {
   );
 }
 
-export function ArticleCard({ article, featured = false }: { article: Article; featured?: boolean }) {
+export function ArticleCard({ article, wide = false }: { article: Article; wide?: boolean }) {
   const hasImage = Boolean(article.coverImage);
   return (
-    <a className={`article-card ${featured ? 'featured-card' : ''}`} href={`/noticias/${encodeURIComponent(article.slug)}`}>
+    <a className={`article-card ${wide ? 'wide' : ''}`} href={`/noticias/${encodeURIComponent(article.slug)}`}>
       <div className="article-image">
         {hasImage ? (
           <img loading="lazy" src={article.coverImage} alt="" />
         ) : (
-          <TypoCover article={article} showTitle={!featured} />
+          <TypoCover article={article} />
         )}
         {hasImage && <span className="category-tag">{article.category}</span>}
       </div>
@@ -143,13 +143,41 @@ export function ArticleCard({ article, featured = false }: { article: Article; f
         <small>
           {article.category} · {formatDateTime(article.publishedAt)}
         </small>
-        {/* Com capa tipográfica o título já está na capa; sem ela, vai aqui. */}
-        {hasImage || featured ? <h3>{article.title}</h3> : null}
+        <h3>{article.title}</h3>
         <p>{article.subtitle}</p>
         <span className="read-more">
           Ler matéria <ArrowRight size={13} />
         </span>
       </div>
+    </a>
+  );
+}
+
+/**
+ * Linha de feed estilo Medium (lista de notícias): meta, título 24px em
+ * negrito, subtítulo cinza, metadados e miniatura à direita, hairline entre
+ * as linhas. Usada na lista de notícias; a home usa cartões variados.
+ */
+export function ArticleRow({ article }: { article: Article }) {
+  const hasImage = Boolean(article.coverImage);
+  return (
+    <a className="article-row" href={`/noticias/${encodeURIComponent(article.slug)}`}>
+      <div>
+        <small>
+          {article.category} · {formatDateTime(article.publishedAt)}
+        </small>
+        <h3>{article.title}</h3>
+        <p>{article.subtitle}</p>
+        <span className="article-row-meta">
+          {article.readingTime ? <span>{article.readingTime} min de leitura</span> : null}
+          <span>
+            Ler matéria <ArrowRight size={12} style={{ verticalAlign: -1 }} />
+          </span>
+        </span>
+      </div>
+      <span className="article-row-thumb" aria-hidden="true">
+        {hasImage ? <img loading="lazy" src={article.coverImage} alt="" /> : <TypoCover article={article} showTitle={false} />}
+      </span>
     </a>
   );
 }

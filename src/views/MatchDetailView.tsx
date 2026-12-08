@@ -58,12 +58,12 @@ function LineupCard({ title, side }: { title: string; side: MatchLineups['home']
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, paddingBottom: 12, borderBottom: '1px solid var(--color-line)' }}>
         <div>
           <h3>{title}</h3>
-          {side.coach && <small style={{ color: 'var(--color-muted)', fontSize: 11 }}>Técnico: {side.coach}</small>}
+          {side.coach && <small style={{ color: 'var(--color-secondary)', fontSize: 11 }}>Técnico: {side.coach}</small>}
         </div>
         {side.formation && <span className="formation">{side.formation}</span>}
       </div>
       <div style={{ marginTop: 14 }}>
-        <small style={{ color: 'var(--color-muted)', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em' }}>TITULARES</small>
+        <small style={{ color: 'var(--color-secondary)', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em' }}>TITULARES</small>
         {side.starting.map((p) => (
           <div className="lineup-player" key={String(p.id)}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
@@ -81,7 +81,7 @@ function LineupCard({ title, side }: { title: string; side: MatchLineups['home']
       </div>
       {side.bench.length > 0 && (
         <div style={{ marginTop: 16, paddingTop: 12, borderTop: '1px solid var(--color-line)' }}>
-          <small style={{ color: 'var(--color-muted)', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em' }}>BANCO DE RESERVAS</small>
+          <small style={{ color: 'var(--color-secondary)', fontSize: 10, fontWeight: 800, letterSpacing: '0.1em' }}>BANCO DE RESERVAS</small>
           <div className="bench-chips" style={{ marginTop: 8 }}>
             {side.bench.map((b) => (
               <span key={String(b.id)}>
@@ -339,7 +339,7 @@ export default function MatchDetailView({ id }: { id: string }) {
             <div style={{ maxWidth: 720 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', marginBottom: 20 }}>
                 <span>{match.homeTeam?.shortName || match.homeTeam?.name}</span>
-                <span style={{ color: 'var(--color-muted)' }}>Estatísticas</span>
+                <span style={{ color: 'var(--color-secondary)' }}>Estatísticas</span>
                 <span>{match.awayTeam?.shortName || match.awayTeam?.name}</span>
               </div>
               {STAT_ROWS.map((row) => {

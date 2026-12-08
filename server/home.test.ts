@@ -24,25 +24,25 @@ function article(id: string, featured = false): Article {
   };
 }
 
-describe('partitionHomeArticles — grade "Últimas notícias" nunca mente', () => {
+describe('partitionHomeArticles — cada matéria aparece no máximo uma vez', () => {
   it('sem matérias: tudo vazio', () => {
     assert.deepEqual(partitionHomeArticles([]), { hero: undefined, numbered: [], latest: [] });
   });
 
-  it('1 matéria: o destaque também aparece na grade', () => {
+  it('1 matéria: só o hero; grade vazia (a seção some, não repete nem mente)', () => {
     const [a] = [article('1')];
     const { hero, numbered, latest } = partitionHomeArticles([a]);
     assert.equal(hero?.id, '1');
     assert.deepEqual(numbered, []);
-    assert.deepEqual(latest.map((x) => x.id), ['1']);
+    assert.deepEqual(latest, []);
   });
 
-  it('3 matérias: lista numerada com 2 e grade com as mesmas 2', () => {
+  it('3 matérias: lista numerada com 2 e grade vazia', () => {
     const list = [article('1'), article('2'), article('3')];
     const { hero, numbered, latest } = partitionHomeArticles(list);
     assert.equal(hero?.id, '1');
     assert.deepEqual(numbered.map((x) => x.id), ['2', '3']);
-    assert.deepEqual(latest.map((x) => x.id), ['2', '3']);
+    assert.deepEqual(latest, []);
   });
 
   it('6 matérias: numerados 4, grade com o restante (1)', () => {

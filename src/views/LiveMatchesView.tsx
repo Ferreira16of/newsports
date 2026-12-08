@@ -87,109 +87,116 @@ export default function LiveMatchesView() {
         </p>
       </div>
 
-      <div className="live-feed-head">
-        <i /> PARTIDAS EM ANDAMENTO
-        <small>
-          {loading ? (
-            'Carregando placares…'
-          ) : hasLive ? (
-            <>
-              {live.length} {live.length === 1 ? 'jogo' : 'jogos'} · {updatedAgoLabel(lastUpdated, now)}
-            </>
-          ) : (
-            'Nenhum jogo ao vivo agora'
-          )}
-          <button
-            className="icon-button"
-            aria-label="Atualizar placares"
-            onClick={() => {
-              setRefreshing(true);
-              void fetchLive();
-            }}
-            type="button"
-          >
-            <RefreshCw size={15} style={refreshing ? { animation: 'spin 1s linear infinite' } : undefined} />
-          </button>
-        </small>
-      </div>
-
-      {!loading && hasLive && (
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', marginBottom: 20 }}>
-          <div className="pill-row" role="group" aria-label="Filtrar por competição" style={{ flex: 1 }}>
-            <button className={`pill ${league === 'TODAS' ? 'active' : ''}`} onClick={() => setLeague('TODAS')}>
-              Todas ({live.length})
-            </button>
-            {tournaments.map((t) => (
-              <button key={t} className={`pill ${league === t ? 'active' : ''}`} onClick={() => setLeague(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <label className="search-field" style={{ marginBottom: 0, maxWidth: 280, flex: '1 1 220px' }}>
-            <Search size={15} />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar time ou liga..." aria-label="Filtrar time ou liga" />
-          </label>
-        </div>
-      )}
-
-      {error && (
-        <p className="inline-alert" role="status">
-          {error}
-        </p>
-      )}
-
-      {loading ? (
-        <div style={{ display: 'grid', gap: 8 }}>
-          <SkeletonRow />
-          <SkeletonRow />
-          <SkeletonRow />
-          <SkeletonRow />
-          <SkeletonRow />
-        </div>
-      ) : !hasLive ? (
-        <Empty
-          title="Nenhuma partida ao vivo agora"
-          action={
-            <a className="btn btn-primary" href="/calendario">
-              <CalendarDays size={15} /> Ver o calendário do dia
-            </a>
-          }
-        >
-          Não há jogos em andamento neste momento. O placar volta a se mexer assim que a próxima partida começar.
-        </Empty>
-      ) : filtered.length === 0 ? (
-        <Empty
-          title="Nada por aqui com esses filtros"
-          action={
+      {/* Placar em painel navy denso (Mixpanel + Eraser): selo de atualização,
+          segmentos por competição, linhas com minuto em destaque. */}
+      <section className="scoreboard">
+        <div className="scoreboard-head">
+          <span className="live-pill">
+            <i /> AO VIVO
+          </span>
+          <h2>Partidas em andamento</h2>
+          <small>
+            {loading ? (
+              'Carregando placares…'
+            ) : hasLive ? (
+              <>
+                {live.length} {live.length === 1 ? 'jogo' : 'jogos'} · {updatedAgoLabel(lastUpdated, now)}
+              </>
+            ) : (
+              'Nenhum jogo ao vivo agora'
+            )}
             <button
-              className="btn btn-primary"
-              type="button"
+              className="icon-button"
+              aria-label="Atualizar placares"
               onClick={() => {
-                setLeague('TODAS');
-                setQuery('');
+                setRefreshing(true);
+                void fetchLive();
               }}
+              type="button"
             >
-              Limpar filtros
+              <RefreshCw size={15} style={refreshing ? { animation: 'spin 1s linear infinite' } : undefined} />
             </button>
-          }
-        >
-          Nenhum jogo ao vivo corresponde à competição ou à busca atual.
-        </Empty>
-      ) : (
-        grouped.map(([name, matches]) => (
-          <section className="live-group" key={name} aria-label={name}>
-            <h3>
-              <Trophy size={15} /> {name}
-              <small>
-                {matches.length} {matches.length === 1 ? 'jogo' : 'jogos'}
-              </small>
-            </h3>
-            {matches.map((m) => (
-              <LiveMatchRow key={String(m.id)} match={m} />
-            ))}
-          </section>
-        ))
-      )}
+          </small>
+        </div>
+
+        {!loading && hasLive && (
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', marginBottom: 20 }}>
+            <div className="pill-row" role="group" aria-label="Filtrar por competição" style={{ flex: 1 }}>
+              <button className={`pill ${league === 'TODAS' ? 'active' : ''}`} onClick={() => setLeague('TODAS')}>
+                Todas ({live.length})
+              </button>
+              {tournaments.map((t) => (
+                <button key={t} className={`pill ${league === t ? 'active' : ''}`} onClick={() => setLeague(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <label className="search-field" style={{ marginBottom: 0, maxWidth: 280, flex: '1 1 220px' }}>
+              <Search size={15} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar time ou liga..." aria-label="Filtrar time ou liga" />
+            </label>
+          </div>
+        )}
+
+        {error && (
+          <p className="inline-alert" role="status">
+            {error}
+          </p>
+        )}
+
+        {loading ? (
+          <div style={{ display: 'grid', gap: 8 }}>
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
+            <SkeletonRow />
+          </div>
+        ) : !hasLive ? (
+          <Empty
+            title="Nenhuma partida ao vivo agora"
+            action={
+              <a className="btn btn-primary" href="/calendario">
+                <CalendarDays size={15} /> Ver o calendário do dia
+              </a>
+            }
+          >
+            Não há jogos em andamento neste momento. O placar volta a se mexer assim que a próxima partida começar.
+          </Empty>
+        ) : filtered.length === 0 ? (
+          <Empty
+            title="Nada por aqui com esses filtros"
+            action={
+              <button
+                className="btn btn-primary"
+                type="button"
+                onClick={() => {
+                  setLeague('TODAS');
+                  setQuery('');
+                }}
+              >
+                Limpar filtros
+              </button>
+            }
+          >
+            Nenhum jogo ao vivo corresponde à competição ou à busca atual.
+          </Empty>
+        ) : (
+          grouped.map(([name, matches]) => (
+            <section className="live-group" key={name} aria-label={name}>
+              <h3>
+                <Trophy size={15} /> {name}
+                <small>
+                  {matches.length} {matches.length === 1 ? 'jogo' : 'jogos'}
+                </small>
+              </h3>
+              {matches.map((m) => (
+                <LiveMatchRow key={String(m.id)} match={m} />
+              ))}
+            </section>
+          ))
+        )}
+      </section>
 
       <a className="btn btn-ghost" href="/calendario" style={{ marginTop: 22 }}>
         <CalendarDays size={15} /> Abrir calendário

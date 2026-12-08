@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, CalendarDays, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getLiveMatches, getNotes } from '../lib/api';
-import { formatDateLong, isLive, timeAgo, todayStr } from '../lib/format';
+import { formatDateLong, formatDateTime, isLive, timeAgo, todayStr } from '../lib/format';
 import { partitionHomeArticles } from '../lib/home';
-import { ArticleCard, Empty, MatchCard, SectionHeading, SkeletonCard, TypoCover } from '../components/ui';
+import { ArticleCard, Empty, LiveMatchRow, SectionHeading, SkeletonCard, TypoCover } from '../components/ui';
 
 export default function HomeView() {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -65,122 +65,146 @@ export default function HomeView() {
         <span>Jornalismo esportivo independente</span>
       </div>
 
-      <section className="lead-grid">
-        <div>
-          {loading ? (
-            <div className="skeleton" style={{ minHeight: 420 }} />
-          ) : hero ? (
-            <ArticleCard article={hero} featured />
-          ) : (
-            <div className="lead-empty">
-              <span className="eyebrow">A notícia não para</span>
-              <h1>
-                O jogo
-                <br />
-                <em>acontece aqui.</em>
-              </h1>
-              <p>As principais histórias do esporte, os placares e cada lance que merece ser contado.</p>
-              <a className="btn btn-primary" href="/noticias" style={{ marginTop: 16 }}>
-                Explorar notícias <ArrowRight size={15} />
-              </a>
-            </div>
-          )}
-        </div>
-        <aside className="top-stories">
-          <div className="aside-title">
-            <Zap size={15} /> EM DESTAQUE
+      {/* Hero editorial em papel claro: manchete gigante, subtítulo em serifa,
+          capa embaixo — sem overlay escuro. Com 1 matéria só, é ela. */}
+      {loading ? (
+        <div className="skeleton" style={{ minHeight: 420 }} />
+      ) : hero ? (
+        <section className="hero-article">
+          <span className="hero-kicker">
+            <span className="hero-dot" aria-hidden="true" />
+            {hero.category} · Manchete do dia
+          </span>
+          <h1>
+            <a href={`/noticias/${encodeURIComponent(hero.slug)}`}>{hero.title}</a>
+          </h1>
+          {hero.subtitle && <p className="hero-subtitle">{hero.subtitle}</p>}
+          <div className="hero-meta">
+            <span>
+              Por <b>{hero.author?.name || 'Redação New Sports'}</b>
+            </span>
+            <span className="hero-sep">·</span>
+            <span>{formatDateTime(hero.publishedAt)}</span>
+            {hero.readingTime ? (
+              <>
+                <span className="hero-sep">·</span>
+                <span>{hero.readingTime} min de leitura</span>
+              </>
+            ) : null}
           </div>
-          {loading ? (
-            <div className="skeleton" style={{ height: 260, marginTop: 16 }} />
-          ) : numbered.length > 0 ? (
-            numbered.map((a, i) => (
-              <a className="side-story" href={`/noticias/${encodeURIComponent(a.slug)}`} key={a.id}>
+          <a className="hero-cover" href={`/noticias/${encodeURIComponent(hero.slug)}`} aria-label={hero.title}>
+            {hero.coverImage ? (
+              <img src={hero.coverImage} alt="" />
+            ) : (
+              <TypoCover article={hero} showTitle={false} />
+            )}
+          </a>
+        </section>
+      ) : (
+        <section className="hero-empty">
+          <span className="eyebrow">A notícia não para</span>
+          <h1>
+            O jogo
+            <br />
+            <em>acontece aqui.</em>
+          </h1>
+          <p>As principais histórias do esporte, os placares e cada lance que merece ser contado.</p>
+          <a className="btn btn-primary" href="/noticias" style={{ marginTop: 16 }}>
+            Explorar notícias <ArrowRight size={15} />
+          </a>
+        </section>
+      )}
+
+      {/* Lista numerada só existe quando há matérias além do hero — com 1
+          matéria, nenhum bloco morto de "EM DESTAQUE" vazio. */}
+      {!loading && numbered.length > 0 && (
+        <section className="content-section" style={{ paddingTop: 28 }}>
+          <SectionHeading eyebrow="As mais lidas da redação" title="Em destaque" linkHref="/noticias" linkLabel="Ver todas as notícias" />
+          <div className="top-list">
+            {numbered.map((a, i) => (
+              <a className="top-item" href={`/noticias/${encodeURIComponent(a.slug)}`} key={a.id}>
                 <b>0{i + 1}</b>
-                <span className="side-thumb" aria-hidden="true">
-                  {a.coverImage ? <img loading="lazy" src={a.coverImage} alt="" /> : <TypoCover article={a} showTitle={false} />}
-                </span>
                 <span>
                   <small>
                     {a.category} · {timeAgo(a.publishedAt)}
                   </small>
                   <strong>{a.title}</strong>
+                  <span className="top-thumb" aria-hidden="true">
+                    {a.coverImage ? <img loading="lazy" src={a.coverImage} alt="" /> : <TypoCover article={a} showTitle={false} />}
+                  </span>
                 </span>
-                <ArrowRight size={14} />
               </a>
-            ))
-          ) : (
-            <p style={{ fontSize: 12, color: 'var(--color-muted)', padding: '18px 0' }}>
-              As próximas notícias e análises entram aqui. Acompanhe a cobertura do New Sports.
-            </p>
-          )}
-          <a className="text-link" href="/noticias">
-            Ver todas as notícias <ArrowRight size={14} />
-          </a>
-        </aside>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {error && <p className="inline-alert" role="status" style={{ marginTop: 20 }}>{error}</p>}
 
+      {/* Placar ao vivo: painel navy denso, linhas com minuto em destaque. */}
       <section className="content-section">
-        <SectionHeading
-          eyebrow="Cobertura minuto a minuto"
-          title={
-            <>
-              Futebol <em>ao vivo</em>
-            </>
-          }
-          linkHref="/ao-vivo"
-          linkLabel="Todos os placares"
-        />
-        <div className="match-grid">
+        <div className="scoreboard">
+          <div className="scoreboard-head">
+            <span className="live-pill">
+              <i /> AO VIVO
+            </span>
+            <h2>Futebol ao vivo</h2>
+            <small>
+              {loading
+                ? 'Carregando placares…'
+                : live.length > 0
+                  ? `${live.length} ${live.length === 1 ? 'jogo' : 'jogos'} · atualizado a cada 15 s`
+                  : 'Nenhum jogo ao vivo agora'}
+              <a className="text-link" href="/ao-vivo" style={{ color: 'var(--color-neon)' }}>
+                Todos os placares <ArrowRight size={13} />
+              </a>
+            </small>
+          </div>
           {loading ? (
-            <>
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </>
-          ) : live.length > 0 ? (
-            live.slice(0, 3).map((m) => <MatchCard key={String(m.id)} match={m} />)
-          ) : (
-            <div className="schedule-callout">
-              Sem partidas ao vivo neste momento. <a href="/calendario">Confira o calendário do dia →</a>
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div className="skeleton" style={{ height: 62 }} />
+              <div className="skeleton" style={{ height: 62 }} />
+              <div className="skeleton" style={{ height: 62 }} />
             </div>
+          ) : live.length > 0 ? (
+            live.slice(0, 5).map((m) => <LiveMatchRow key={String(m.id)} match={m} />)
+          ) : (
+            <Empty
+              title="Sem partidas ao vivo neste momento"
+              action={
+                <a className="btn btn-primary" href="/calendario">
+                  Ver o calendário do dia
+                </a>
+              }
+            >
+              O placar volta a se mexer assim que a próxima partida começar.
+            </Empty>
           )}
         </div>
       </section>
 
-      <section className="content-section">
-        <SectionHeading
-          eyebrow="Reportagens e análise"
-          title="Últimas notícias"
-          linkHref="/noticias"
-          linkLabel="Ver todas"
-        />
-        <div className="article-grid">
-          {loading ? (
-            <>
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </>
-          ) : latest.length > 0 ? (
-            latest.map((a) => <ArticleCard key={a.id} article={a} />)
-          ) : (
-            !loading && (
-              <Empty
-                title="Ainda não há notícias publicadas"
-                action={
-                  <a className="btn btn-primary" href="/calendario">
-                    Ver o calendário do dia
-                  </a>
-                }
-              >
-                A redação está preparando a cobertura. Enquanto isso, confira os jogos do dia no calendário.
-              </Empty>
-            )
-          )}
-        </div>
-      </section>
+      {/* Grade com cartões de tamanhos variados — só quando sobra matéria
+          depois do hero e da lista numerada. */}
+      {!loading && latest.length > 0 && (
+        <section className="content-section">
+          <SectionHeading eyebrow="Reportagens e análise" title="Últimas notícias" linkHref="/noticias" linkLabel="Ver todas" />
+          <div className="article-grid">
+            {latest.map((a, i) => (
+              <ArticleCard key={a.id} article={a} wide={i === 0} />
+            ))}
+          </div>
+        </section>
+      )}
+      {loading && (
+        <section className="content-section">
+          <SectionHeading eyebrow="Reportagens e análise" title="Últimas notícias" linkHref="/noticias" linkLabel="Ver todas" />
+          <div className="article-grid">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+        </section>
+      )}
 
       <section className="notes-section">
         <div>
@@ -216,17 +240,13 @@ export default function HomeView() {
       </section>
 
       <section className="content-section">
-        <SectionHeading
-          eyebrow="Organize sua rodada"
-          title="Calendário esportivo"
-          linkHref="/calendario"
-          linkLabel="Ver calendário"
-        />
+        <SectionHeading eyebrow="Organize sua rodada" title="Calendário esportivo" linkHref="/calendario" linkLabel="Ver calendário" />
         <p className="schedule-callout">
           <CalendarDays size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
           Escolha qualquer data e consulte partidas, horários, competições e resultados.
         </p>
       </section>
+
     </>
   );
 }

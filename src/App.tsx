@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Menu, Newspaper, X } from 'lucide-react';
+import { ArrowRight, Menu, Newspaper, Search, X } from 'lucide-react';
 import type { Match } from './types';
 import { getLiveMatches } from './lib/api';
 import { registerServiceWorker } from './lib/push';
-import { isLive, score } from './lib/format';
+import { formatDateLong, isLive, score, statusLabel, todayStr } from './lib/format';
 import HomeView from './views/HomeView';
 import NewsListView from './views/NewsListView';
 import ArticleDetailView from './views/ArticleDetailView';
@@ -68,6 +68,7 @@ export default function App() {
   const [live, setLive] = useState<Match[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [mastheadQuery, setMastheadQuery] = useState('');
 
   const refreshLive = useCallback(async () => {
     try {
@@ -79,7 +80,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void registerServiceWorker();
+    // A navegação SPA não recarrega a página: quem fica com a aba aberta
+    // manteria o JS velho em memória. Checa atualização do service worker
+    // quando a aba volta a ficar visível e a cada ~15 min.
+    let registration: ServiceWorkerRegistration | null = null;
+    const update = () => {
+      if (registration) void registration.update().catch(() => undefined);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') update();
+    };
+    void registerServiceWorker().then((reg) => {
+      registration = reg;
+    });
+    document.addEventListener('visibilitychange', onVisibility);
+    const timer = window.setInterval(update, 15 * 60 * 1000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -118,6 +137,14 @@ export default function App() {
   const navClass = (page: Page | Page[]) =>
     (Array.isArray(page) ? page : [page]).includes(route.page) ? 'active' : '';
 
+  const submitMastheadSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = mastheadQuery.trim();
+    setMastheadQuery('');
+    setMenuOpen(false);
+    navigate(q ? `/noticias?search=${encodeURIComponent(q)}` : '/noticias');
+  };
+
   return (
     <>
       <div className="topline">
@@ -130,6 +157,10 @@ export default function App() {
       <header className="site-header">
         <div className="wrap header-inner">
           <Brand />
+          <div className="masthead-meta">
+            <b>Edição digital</b>
+            <span>{formatDateLong(todayStr())}</span>
+          </div>
           <button
             className="icon-button menu-toggle"
             aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
@@ -137,30 +168,43 @@ export default function App() {
           >
             {menuOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
-          <nav className={`main-nav ${menuOpen ? 'open' : ''}`} aria-label="Navegação principal">
-            <a className={navClass('home')} href="/">
-              Início
-            </a>
-            <a className={navClass(['news', 'article'])} href="/noticias">
-              Notícias
-            </a>
-            <a className={navClass('notes')} href="/notas">
-              Notas
-            </a>
-            <a className={`${navClass('live')}`} href="/ao-vivo">
-              <span className="nav-live-dot" aria-hidden="true" /> Ao vivo
-            </a>
-            <a className={navClass('calendar')} href="/calendario">
-              Calendário
-            </a>
-            <a className={navClass('teams')} href="/meus-times">
-              Meus times
-            </a>
-          </nav>
           <div className="header-actions">
             <a className="btn btn-primary" href="/admin">
               <Newspaper size={15} /> <span>Redação</span>
             </a>
+          </div>
+        </div>
+        <div className="masthead-nav">
+          <div className="wrap">
+            <nav className={`main-nav ${menuOpen ? 'open' : ''}`} aria-label="Navegação principal">
+              <a className={navClass('home')} href="/">
+                Início
+              </a>
+              <a className={navClass(['news', 'article'])} href="/noticias">
+                Notícias
+              </a>
+              <a className={navClass('notes')} href="/notas">
+                Notas
+              </a>
+              <a className={`${navClass('live')}`} href="/ao-vivo">
+                <span className="nav-live-dot" aria-hidden="true" /> Ao vivo
+              </a>
+              <a className={navClass('calendar')} href="/calendario">
+                Calendário
+              </a>
+              <a className={navClass('teams')} href="/meus-times">
+                Meus times
+              </a>
+            </nav>
+            <form className="masthead-search" onSubmit={submitMastheadSearch} role="search">
+              <Search size={15} aria-hidden="true" />
+              <input
+                value={mastheadQuery}
+                onChange={(e) => setMastheadQuery(e.target.value)}
+                placeholder="Buscar notícia, time ou liga"
+                aria-label="Buscar notícia, time ou liga"
+              />
+            </form>
           </div>
         </div>
       </header>
@@ -173,6 +217,7 @@ export default function App() {
             </b>
             {live.slice(0, 4).map((m) => (
               <a key={String(m.id)} href={`/jogo/${encodeURIComponent(String(m.id))}`}>
+                <span className="live-min">{statusLabel(m)}</span>
                 {m.homeTeam?.shortName || m.homeTeam?.name}
                 <strong>{score(m)}</strong>
                 {m.awayTeam?.shortName || m.awayTeam?.name}
@@ -187,7 +232,7 @@ export default function App() {
 
       <main className="wrap page-content">
         {route.page === 'home' && <HomeView />}
-        {route.page === 'news' && <NewsListView />}
+        {route.page === 'news' && <NewsListView key={`news-${window.location.search}`} />}
         {route.page === 'article' && route.value && <ArticleDetailView slug={route.value} />}
         {route.page === 'notes' && <QuickNotesView />}
         {route.page === 'live' && <LiveMatchesView />}

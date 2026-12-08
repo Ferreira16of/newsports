@@ -149,7 +149,7 @@ export default function CalendarView() {
         ))
       )}
       {!loading && grouped.length > 0 && (
-        <p style={{ color: 'var(--color-muted)', fontSize: 12 }}>{filtered.length} partidas nesta data.</p>
+        <p style={{ color: 'var(--color-secondary)', fontSize: 12 }}>{filtered.length} partidas nesta data.</p>
       )}
     </>
   );

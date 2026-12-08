@@ -272,7 +272,7 @@ export default function MyTeamsView() {
               onChange={(e) => setCustomTeam(e.target.value)}
               placeholder="Adicionar outro time..."
               aria-label="Adicionar outro time"
-              style={{ padding: '10px 12px', background: 'var(--color-ink)', border: '1px solid var(--color-line)', color: 'var(--color-paper)' }}
+              style={{ padding: '10px 12px', background: 'var(--color-canvas)', border: '1px solid var(--color-hairline-strong)', color: 'var(--color-ink-text)' }}
             />
             <button className="btn btn-primary" type="submit">
               <Plus size={14} /> Adicionar

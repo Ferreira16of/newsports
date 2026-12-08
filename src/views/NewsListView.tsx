@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { Article } from '../types';
 import { getArticles } from '../lib/api';
-import { Empty, ArticleCard, SkeletonCard } from '../components/ui';
+import { Empty, ArticleRow } from '../components/ui';
 
 const CATEGORIES: Array<Article['category'] | 'Todas'> = [
   'Todas',
@@ -100,13 +100,10 @@ export default function NewsListView() {
       )}
 
       {loading ? (
-        <div className="article-grid">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
+        <div>
+          <div className="skeleton" style={{ height: 130, marginBottom: 12 }} />
+          <div className="skeleton" style={{ height: 130, marginBottom: 12 }} />
+          <div className="skeleton" style={{ height: 130, marginBottom: 12 }} />
         </div>
       ) : filtered.length === 0 ? (
         <Empty
@@ -127,9 +124,9 @@ export default function NewsListView() {
           Nada corresponde a essa busca ou categoria. Limpe os filtros para ver todas as notícias.
         </Empty>
       ) : (
-        <div className="article-grid">
+        <div>
           {filtered.map((a) => (
-            <ArticleCard key={a.id} article={a} />
+            <ArticleRow key={a.id} article={a} />
           ))}
         </div>
       )}

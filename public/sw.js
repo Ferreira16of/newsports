@@ -1,23 +1,34 @@
 /* New Sports — service worker: push + app shell (nunca cacheia /api) */
+/* v2: bump de cache para forçar a atualização em visitantes recorrentes.
+   O redesign não tocava neste arquivo, então o SW v1 nunca era reinstalado
+   e o cache v1 nunca era limpo — quem já tinha visitado o site continuava
+   no app shell antigo. Mudar CACHE_NAME muda os bytes deste arquivo, o que
+   faz o navegador instalar o SW novo na próxima visita. */
 
-const CACHE_NAME = 'new-sports-v1';
+const CACHE_NAME = 'new-sports-v2';
 const APP_SHELL = ['/', '/index.html', '/logo-ns-white.png', '/logo.png', '/logo-badge.png', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .catch(() => undefined),
+      // 'reload' ignora o cache HTTP: o shell v2 guarda o index.html novo,
+      // nunca uma cópia velha que o navegador tenha guardada.
+      .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+      .catch(() => undefined)
+      // Só assume o controle depois de tentar guardar o shell novo.
+      .then(() => self.skipWaiting()),
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      // Só toma as abas abertas depois de apagar os caches velhos (v1).
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -26,9 +37,13 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return;
   if (event.request.method !== 'GET') return;
 
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request)
+  // Navegação (HTML): rede primeiro, ignorando o cache HTTP do index.html.
+  // É o index.html novo que aponta para o bundle novo (nome com hash), então
+  // é ele que precisa ser fresco já na próxima visita. Offline, cai para o
+  // app shell cacheado.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(new Request(event.request, { cache: 'reload' }))
         .then((response) => {
           if (response && response.ok && url.origin === self.location.origin) {
             const copy = response.clone();
@@ -36,12 +51,36 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
+        .catch(() =>
+          caches.match(event.request).then((cached) => cached || caches.match('/index.html')),
+        ),
+    );
+    return;
+  }
+
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const sameOrigin = url.origin === self.location.origin;
+      const hashedAsset = sameOrigin && url.pathname.startsWith('/assets/');
+
+      // Assets com hash de conteúdo (/assets/*) são imutáveis: servir do cache
+      // é seguro, porque o index.html novo nunca pede o bundle velho.
+      if (hashedAsset && cached) return cached;
+
+      // Demais arquivos (logos, manifest, cross-origin): rede primeiro, para
+      // que uma troca de arquivo sem hash apareça já na próxima visita. O
+      // 'reload' ignora o cache HTTP no caso dos arquivos do próprio site;
+      // offline (ou com erro), cai para o cache.
+      const request = sameOrigin ? new Request(event.request, { cache: 'reload' }) : event.request;
+      return fetch(request)
+        .then((response) => {
+          if (response && response.ok && sameOrigin) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response && response.ok ? response : cached || response;
+        })
         .catch(() => cached);
-      // Navegação: tenta rede, cai para o cache (app shell) se offline.
-      if (event.request.mode === 'navigate') {
-        return network.catch(() => cached || caches.match('/index.html'));
-      }
-      return cached || network;
     }),
   );
 });

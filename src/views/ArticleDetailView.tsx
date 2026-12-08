@@ -195,10 +195,10 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
               Por {article.author?.name || 'Redação New Sports'}
               {article.author?.role ? ` · ${article.author.role}` : ''}
             </div>
-            <small style={{ color: 'var(--color-muted)', fontSize: 11 }}>{formatDateTime(article.publishedAt)}</small>
+            <small style={{ color: 'var(--color-secondary)', fontSize: 11 }}>{formatDateTime(article.publishedAt)}</small>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-            {article.readingTime ? <span style={{ fontSize: 11, color: 'var(--color-muted)' }}>{article.readingTime} min de leitura</span> : null}
+            {article.readingTime ? <span style={{ fontSize: 11, color: 'var(--color-secondary)' }}>{article.readingTime} min de leitura</span> : null}
             <button className="btn btn-ghost" onClick={handleShare} type="button">
               {copied ? <Check size={14} /> : <Share2 size={14} />}
               {copied ? 'Link copiado!' : 'Compartilhar'}
@@ -224,7 +224,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
 
       {article.tags?.length > 0 && (
         <div className="tag-row" style={{ maxWidth: 680, margin: '24px auto 0' }}>
-          <Tag size={14} style={{ color: 'var(--color-muted)' }} />
+          <Tag size={14} style={{ color: 'var(--color-secondary)' }} />
           {article.tags.map((t) => (
             <a className="tag-chip" key={t} href={`/noticias?search=${encodeURIComponent(t)}`}>
               #{t}
