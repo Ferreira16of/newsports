@@ -80,7 +80,7 @@ describe('cada rota renderiza sua nova estrutura', () => {
     'src/components/AppShell.tsx': ['BottomTabBar', 'AppRail', 'AppSidebar', 'AppFooter'],
     'src/views/HomeView.tsx': ['LiveHub', 'CompetitionChips', 'FeedTimeline', 'DayStrip'],
     'src/views/LiveMatchesView.tsx': ['ScoreRow', 'live-toolbar'],
-    'src/views/MatchDetailView.tsx': ['ScoreHeader', 'StickyActionBar', 'MatchTimeline', 'StatsDonut', 'match-round', 'selectRoundMatches'],
+    'src/views/MatchDetailView.tsx': ['ScoreHeader', 'StickyActionBar', 'MatchTimeline', 'MatchStatsGroups', 'match-round', 'selectRoundMatches'],
     'src/views/NewsListView.tsx': ['FeedTimeline', 'CompetitionChips'],
     'src/views/ArticleDetailView.tsx': ['StickyActionBar', 'mini-header', 'article-rail-left', 'related-strip-section', 'selectRelated'],
     'src/views/CalendarView.tsx': ['DayStrip', 'DayListRow', 'calendar-more-days'],

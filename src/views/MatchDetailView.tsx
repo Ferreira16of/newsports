@@ -17,7 +17,7 @@ import type { Incident, Match, MatchLineups, MatchStats } from '../types';
 import { followPushMatch, getCalendar, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics, errorMessage } from '../lib/api';
 import { formatDateTime, isFinished, isLive, isScheduled } from '../lib/format';
 import { countIncidentsByType, matchUpdatedLabel, selectRoundMatches, canShowPitch, type IncidentFilter } from '../lib/match';
-import { enrichLineupsWithSofaPhotos, espnStatsToGroups, mergeIncidents, useSofascoreEnrichment } from '../lib/sofascore';
+import { enrichLineupsWithSofaPhotos, mergeIncidents, resolveMatchStats, useSofascoreEnrichment } from '../lib/sofascore';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import EmptyState from '../components/EmptyState';
 import LineupComparison from '../components/LineupComparison';
@@ -28,7 +28,6 @@ import MatchStatsGroups from '../components/MatchStatsGroups';
 import MatchTimeline from '../components/MatchTimeline';
 import ScoreHeader from '../components/ScoreHeader';
 import ScoreRow from '../components/ScoreRow';
-import StatsDonut from '../components/StatsDonut';
 import StickyActionBar from '../components/StickyActionBar';
 import WidgetHeading from '../components/WidgetHeading';
 
@@ -242,22 +241,31 @@ export default function MatchDetailView({ id }: { id: string }) {
   }
 
   // Merge com o enriquecimento Sofascore (§11.6), por seção e com
-  // fallback independente — a falha de um endpoint não derruba os outros:
-  // - stats: Sofascore substitui a ESPN quando responde (traz bigChances);
-  // - lineups: ESPN continua sendo o campo (formationPlace); o Sofascore
-  //   enriquece com fotos e a formação da fonte; sem ESPN, vale o Sofascore;
-  // - incidents: união com deduplicação (nenhum lance some).
-  const displayStats = sofa.stats ?? stats;
-  // Cartões por grupo: Sofascore quando resolve (traz bigChances/xG);
-  // senão os grupos ESPN a partir do summary — sem bigChances/xG,
-  // sem inventar nada. O rótulo diz a fonte real dos cartões.
-  const displayGroups = sofa.groups.length > 0 ? sofa.groups : espnStatsToGroups(stats);
-  const groupsSource = sofa.groups.length > 0 ? 'Sofascore' : 'ESPN';
+  // fallback independente — a falha de um endpoint não derruba os outros.
+  // Rodada 3, item 3: UMA fonte coerente por seção, nunca mistura sem
+  // reconciliar. Stats (flat + grupos) vêm de resolveMatchStats: o
+  // Sofascore só vence quando traz o par completo, senão a ESPN vale
+  // por inteiro. Incidents vêm de mergeIncidents: a ESPN vence a
+  // atribuição dos gols e o Sofascore só adiciona o que a ESPN não tem
+  // (cartões, gols que a ESPN perdeu). A trava do placar final só vale
+  // para jogo encerrado — ao vivo, o Sofascore pode ter um gol que a
+  // ESPN ainda não polou, e o placar corrente não é final.
+  const resolvedStats = resolveMatchStats({ stats: sofa.stats, groups: sofa.groups }, stats);
+  const displayStats = resolvedStats.stats;
+  // Cartões por grupo: da mesma fonte do flat — sem bigChances/xG
+  // quando a fonte é a ESPN, sem inventar nada. O rótulo diz a fonte
+  // real dos cartões.
+  const displayGroups = resolvedStats.groups;
+  const groupsSource = resolvedStats.source ?? 'ESPN';
   const displayLineups: MatchLineups | null =
     lineups && sofa.lineups
       ? enrichLineupsWithSofaPhotos(lineups, sofa.lineups)
       : (lineups ?? sofa.lineups);
-  const displayIncidents = sofa.incidents ? mergeIncidents(incidents, sofa.incidents) : incidents;
+  const finalScore =
+    isFinished(match) && typeof match.homeScore?.current === 'number' && typeof match.awayScore?.current === 'number'
+      ? { home: match.homeScore.current, away: match.awayScore.current }
+      : undefined;
+  const displayIncidents = sofa.incidents ? mergeIncidents(incidents, sofa.incidents, finalScore) : incidents;
 
   const sortedIncidents = [...displayIncidents].sort((a, b) => b.time - a.time || (b.addedTime ?? 0) - (a.addedTime ?? 0));
   const eventCounts = countIncidentsByType(sortedIncidents.filter((i) => i.type !== 'period'));
@@ -378,23 +386,18 @@ export default function MatchDetailView({ id }: { id: string }) {
 
           <section id="match-stats" className="match-section" aria-label="Estatísticas">
             <WidgetHeading eyebrow="Números da partida" title="Estatísticas" />
-            {displayStats ? (
+            {/* Rodada 3: a rosca antiga duplicava os cartões por grupo
+                (mesmo dado em duas apresentações) — os cartões são a
+                apresentação única das estatísticas aqui. O StatsDonut
+                continua existindo e sendo usado no MatchSummaryPanel. */}
+            {displayStats && displayGroups.length > 0 ? (
               <>
-                <StatsDonut
-                  stats={displayStats}
+                <MatchStatsGroups
+                  groups={displayGroups}
                   homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
                   awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
                 />
-                {displayGroups.length > 0 && (
-                  <>
-                    <MatchStatsGroups
-                      groups={displayGroups}
-                      homeLabel={match.homeTeam?.shortName || match.homeTeam?.name}
-                      awayLabel={match.awayTeam?.shortName || match.awayTeam?.name}
-                    />
-                    <p className="stats-source">Estatísticas por grupo: {groupsSource}</p>
-                  </>
-                )}
+                <p className="stats-source">Estatísticas por grupo: {groupsSource}</p>
               </>
             ) : (
               <EmptyState

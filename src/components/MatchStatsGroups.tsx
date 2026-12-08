@@ -4,12 +4,15 @@ import type { SofaStatGroup } from '../lib/sofascore';
  * Cartões por grupo do Sofascore (§5.4, §11.6): os 7 grupos
  * (MATCH OVERVIEW, SHOTS, ATTACK, PASSES, DUELS, DEFENDING,
  * GOALKEEPING) em 2 colunas, linhas número — métrica — número com
- * barra dupla (mesma linguagem das barras do StatsDonut). O donut
- * continua como resumo; estes cartões só existem com dado Sofascore
- * real — sem ele, o componente nem é montado. Nomes conhecidos são
- * traduzidos; nomes novos aparecem no original (nunca inventados).
- * A ESPN não tem "big chances" nem xG — essas linhas só aparecem
- * quando o Sofascore as traz.
+ * barra dupla (mesma linguagem das barras do StatsDonut). Desde a
+ * rodada 3 estes cartões são a apresentação ÚNICA das estatísticas
+ * na página de detalhe do jogo — a rosca antiga duplicava o mesmo
+ * dado e foi removida de lá (o StatsDonut continua no painel
+ * lateral, MatchSummaryPanel). Sem Sofascore, os grupos vêm da ESPN
+ * via espnStatsToGroups; sem grupo nenhum, o componente nem é
+ * montado. Nomes conhecidos são traduzidos; nomes novos aparecem no
+ * original (nunca inventados). A ESPN não tem "big chances" nem xG
+ * — essas linhas só aparecem quando o Sofascore as traz.
  */
 const GROUP_LABELS: Record<string, string> = {
   'match overview': 'Resumo da partida',

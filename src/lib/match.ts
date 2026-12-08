@@ -183,12 +183,22 @@ export function playerPhotoUrl(athleteId: string | number | undefined | null): s
   return `https://a.espncdn.com/i/headshots/soccer/players/full/${raw}.png`;
 }
 
-/** Foto de jogador Sofascore (`/api/v1/player/{id}/image`). */
+/**
+ * Foto de jogador Sofascore (`/api/v1/player/{id}/image`) no host de
+ * imagens do próprio Sofascore (`img.sofascore.com`) — é o host que
+ * as páginas de jogador do Sofascore embutem para a foto (verificado
+ * 2026-12-08 nas páginas de Askildsen 954855, Daland 958915 e Ferri
+ * 1196903: `[Image 0] https://img.sofascore.com/api/v1/player/<id>/
+ * image`). O host `www.sofascore.com` é o host da API, atrás do
+ * challenge Cloudflare que já bloqueia todos os egresses de servidor
+ * (VM, Vercel, Supabase); o CDN de imagens é o caminho feito para
+ * carregar foto em `<img>` no navegador do visitante.
+ */
 export function sofaPlayerImageUrl(playerId: string | number | undefined | null): string | null {
   if (playerId === undefined || playerId === null) return null;
   const raw = String(playerId).trim();
   if (!/^\d+$/.test(raw)) return null;
-  return `https://www.sofascore.com/api/v1/player/${raw}/image`;
+  return `https://img.sofascore.com/api/v1/player/${raw}/image`;
 }
 
 /**

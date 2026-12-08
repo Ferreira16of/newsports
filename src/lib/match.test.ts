@@ -200,19 +200,23 @@ describe('countByStatus / groupByTournament', () => {
 });
 
 describe('playerPhotoUrls — cadeia ESPN → Sofascore → iniciais (§11.6)', () => {
+  // Ids REAIS do Viking x Feyenoord (produção 2026-12-08): Østbø é
+  // 149479 na ESPN (headshot 404 — Viking 23/23) e 35769 no Sofascore
+  // (foto existe: /player/35769/image devolve 200 binário). A rodada 2
+  // usava 149479 como sofaId — id do namespace errado.
   it('jogador ESPN com sofaId: headshot ESPN primeiro, foto Sofascore depois', () => {
-    const urls = playerPhotoUrls({ id: '149479', name: 'Arild Østbø', number: 1, position: 'G', sofaId: 149479 });
+    const urls = playerPhotoUrls({ id: '149479', name: 'Arild Østbø', number: 1, position: 'G', sofaId: 35769 });
     assert.equal(urls.length, 2);
-    assert.ok(urls[0].includes('a.espncdn.com'));
-    assert.ok(urls[1].includes('sofascore.com/api/v1/player/149479/image'));
+    assert.ok(urls[0].includes('a.espncdn.com/i/headshots/soccer/players/full/149479.png'));
+    assert.ok(urls[1].includes('img.sofascore.com/api/v1/player/35769/image'));
   });
   it('jogador ESPN sem sofaId: só o headshot; jogador Sofascore: só a foto Sofascore', () => {
     const espn = playerPhotoUrls({ id: '180047', name: 'Jogador', number: 1, position: 'G' });
     assert.equal(espn.length, 1);
     assert.ok(espn[0].includes('a.espncdn.com'));
-    const sofa = playerPhotoUrls({ id: 149479, name: 'Arild Østbø', number: 1, position: 'G', idSource: 'sofascore', sofaId: 149479 });
+    const sofa = playerPhotoUrls({ id: 35769, name: 'Arild Østbø', number: 1, position: 'G', idSource: 'sofascore', sofaId: 35769 });
     assert.equal(sofa.length, 1);
-    assert.ok(sofa[0].includes('sofascore.com/api/v1/player/149479/image'));
+    assert.ok(sofa[0].includes('img.sofascore.com/api/v1/player/35769/image'));
   });
   it('id sintético não vira URL em nenhuma fonte', () => {
     assert.deepEqual(playerPhotoUrls({ id: 'espn-home-0', name: 'Jogador', number: 0, position: 'SUB' }), []);

@@ -349,7 +349,10 @@ type SofaStatisticsPayload = {
  * entrada com `period === 'ALL'`). Devolve os grupos na íntegra (para
  * os cartões por grupo, §5.4) e a versão achatada (para o donut).
  * Aplica os acertos §11.4: "Passes" (não "Total passes") e
- * "Accurate passes" sem % (número puro).
+ * "Accurate passes" sem % (número puro) — por isso `passAccuracy`
+ * no flat é DERIVADO: 100 * accurate/total, nunca a contagem crua
+ * (327/473 viraria "327%" no `MatchStatsGroups`). Sem denominador,
+ * fica [0, 0] (sem % inventada).
  */
 export function parseSofaStatistics(data: unknown): { groups: SofaStatGroup[]; flat: MatchStats | null } | null {
   const d = data as SofaStatisticsPayload | null;
@@ -411,7 +414,15 @@ export function parseSofaStatistics(data: unknown): { groups: SofaStatGroup[]; f
   set('yellowCards', 'Yellow cards');
   set('redCards', 'Red cards');
   set('passes', 'Passes', 'Total passes');
-  set('passAccuracy', 'Accurate passes');
+  // "Accurate passes" no Sofascore é CONTAGEM (ex.: 327/473 no jogo
+  // final), não % — o flat guarda a precisão DERIVADA (100*acc/total),
+  // porque `MatchStatsGroups` formata "Accurate passes" com `%`.
+  const accurate = pick('Accurate passes');
+  const total = pick('Passes', 'Total passes');
+  if (accurate && total && total[0] > 0 && total[1] > 0) {
+    flat.passAccuracy = [Math.round((100 * accurate[0]) / total[0]), Math.round((100 * accurate[1]) / total[1])];
+    seen += 1;
+  }
   const big = pick('Big chances');
   if (big) {
     flat.bigChances = big;
@@ -471,6 +482,42 @@ export function espnStatsToGroups(stats: MatchStats | null): SofaStatGroup[] {
 }
 
 /**
+ * Estatísticas de UMA fonte por jogo (Rodada 3, item 3): o donut e
+ * os cartões por grupo sempre vêm da mesma fonte — a vencedora — e
+ * nunca um de cada. O Sofascore vence quando traz o par completo
+ * (flat + grupos, parseados juntos do mesmo payload); senão a ESPN
+ * vale por inteiro (flat do servidor + espnStatsToGroups). Sem dado
+ * nas duas, null — a seção mostra "indisponível", nunca 0 inventado.
+ *
+ * Por que o Sofascore vence as stats quando responde: no jogo
+ * Viking 3x2 as duas fontes concordam em todos os campos
+ * comparáveis (posse 42,3/57,7 ESPN x 42/58 Sofascore, chutes 22x21,
+ * escanteios 4x5, faltas 15x14, passes 395x538 — medido 2026-12-08
+ * 21:01 UTC) e o Sofascore acrescenta bigChances/xG, que a ESPN não
+ * tem. A divergência da rodada 2 (posse 54/46, chutes 13x17) não se
+ * reproduz em nenhuma das duas fontes com dado fresco — não era
+ * nenhuma das duas listas finais.
+ */
+export interface ResolvedMatchStats {
+  stats: MatchStats | null;
+  groups: SofaStatGroup[];
+  source: 'Sofascore' | 'ESPN' | null;
+}
+
+export function resolveMatchStats(
+  sofa: { stats: MatchStats | null; groups: SofaStatGroup[] },
+  espnStats: MatchStats | null,
+): ResolvedMatchStats {
+  if (sofa.stats && sofa.groups.length > 0) {
+    return { stats: sofa.stats, groups: sofa.groups, source: 'Sofascore' };
+  }
+  if (espnStats) {
+    return { stats: espnStats, groups: espnStatsToGroups(espnStats), source: 'ESPN' };
+  }
+  return { stats: null, groups: [], source: null };
+}
+
+/**
  * Lineups Sofascore: titulares + reservas, com `shirtNumber` (não
  * `jerseyNumber`, que é string — §11.4), `rating` quando vier, e o id
  * Sofascore do jogador (`idSource: 'sofascore'`, `sofaId` = id) para a
@@ -494,6 +541,11 @@ export function parseSofaLineups(data: unknown): MatchLineups | null {
     const starting: MatchLineups['home']['starting'] = [];
     const bench: MatchLineups['home']['bench'] = [];
     for (const entry of side.players ?? []) {
+      // Lesionado/ausente (`type: 'missing'`, ex.: Roseth e Bjørshol
+      // no Viking x Feyenoord) não está no elenco do jogo: sem o
+      // filtro ele caía em `starting` (11 + 2 = 13 titulares) e o
+      // campo nem montava quando só havia o lineups Sofascore.
+      if (entry.type === 'missing') continue;
       const player = (entry.player ?? {}) as Record<string, unknown>;
       const numRaw = entry.shirtNumber ?? player.shirtNumber ?? entry.jerseyNumber ?? player.jerseyNumber;
       const num = typeof numRaw === 'number' ? numRaw : parseInt(String(numRaw ?? ''), 10);
@@ -651,19 +703,72 @@ export function enrichLineupsWithSofaPhotos(espn: MatchLineups, sofa: MatchLineu
 }
 
 /**
+ * Nomes de jogador entre fontes: a ESPN e o Sofascore escrevem o
+ * mesmo jogador de formas diferentes ("Zlatko Tripic" x "Zlatko
+ * Tripić", "Herman Haugen" x "Herman Johan Haugen", "Shaqueel Van
+ * Persie" x "Shaqueel van Persie") — sem normalizar, a mesma
+ * substituição aparecia duas vezes (12 subs num jogo de 9, no
+ * fixture real). Compara normalizado (caixa, acento, espaços) e
+ * aceita quando as palavras de um nome estão contidas nas do outro
+ * (nome do meio a mais ou a menos). Só vale ENTRE fontes — dentro
+ * de uma fonte o nome não varia e a comparação continua exata.
+ */
+function playerNamesMatch(a: string, b: string): boolean {
+  const x = normalizeTeamName(a);
+  const y = normalizeTeamName(b);
+  if (!x || !y) return x === y;
+  if (x === y) return true;
+  const wx = new Set(x.split(' '));
+  const wy = new Set(y.split(' '));
+  const subset = (small: Set<string>, big: Set<string>) => [...small].every((w) => big.has(w));
+  return subset(wx, wy) || subset(wy, wx);
+}
+
+/**
  * União de lances ESPN + Sofascore com deduplicação por
  * minuto + tipo + jogador (entra/sai na substituição). Nenhum lance
  * some: o que só a ESPN tem continua, o que só o Sofascore tem entra
  * (cartões e substituições em tempo real).
  *
- * Tolerância de ±1' no minuto: a ESPN e o Sofascore rotulam o mesmo
- * gol com minutos vizinhos (ESPN 24' x Sofascore 25' no gol do Read;
- * 76' x 77' no do Stensness; 86' x 87' no do Valente) — sem a
- * tolerância, o mesmo gol aparecia duas vezes. Quando o duplicado
- * Sofascore traz o placar corrido (homeScore/awayScore) e o ESPN não,
- * o placar é copiado para o lance mantido.
+ * REGRA DE OURO (Rodada 3, item 3 — Viking 3x2): os GOLS nunca se
+ * somam entre fontes. A ESPN é a fonte vencedora da atribuição (base
+ * do servidor, alimenta match_events/polling/notificações e foi
+ * confirmada por terceiros — Flashscore, USA Today, PitchLab — em
+ * 2026-12-08); o Sofascore só ADICIONA o que a ESPN não tem. Dois
+ * gols são o MESMO evento quando caem no mesmo minuto (±1', pois a
+ * ESPN e o Sofascore rotulam o mesmo gol com minutos vizinhos) do
+ * mesmo lado — mesmo com artilheiro DIFERENTE. Sem essa regra, o
+ * conflito real deste jogo (ESPN: Askildsen 13', Christiansen 19',
+ * Read 25', Stensness 77', Valente 87' x Sofascore na rodada 2:
+ * Christiansen 13'/25', Heggheim 19', Slory 77', Christiansen 87')
+ * virava 10 gols num 3x2: o merge antigo exigia o mesmo nome de
+ * jogador e mantinha as duas versões.
+ *
+ * Como decidir "o mesmo gol": cada gol ESPN só absorve UM gol
+ * Sofascore. Primeira passada: quem tem placar corrido que bate com
+ * o placar implícito daquele gol ESPN (ordem cronológica da lista
+ * ESPN) reivindica o minuto. Segunda passada: o resto reivindica o
+ * minuto livre mais próximo — ou é duplicata de um minuto já
+ * reivindicado (mesmo placar corrido), ou é gol novo. Sem a segunda
+ * passada, um gol Sofascore com placar corrido incompatível (lista
+ * ESPN incompleta, placar implícito errado) seria tratado como gol
+ * novo e duplicava; e sem a primeira, dois gols REAIS no mesmo
+ * minuto não sobreviveriam (o segundo tem placar corrido diferente
+ * e não reivindica o minuto — entra como novo). O duplicado
+ * Sofascore só enriquece o gol mantido: placar corrido e
+ * assistência, que a ESPN não traz.
+ *
+ * `finalScore` (só para jogo ENCERRADO — a view passa só quando
+ * isFinished): segunda trava — nunca mais gols por lado que o
+ * placar final; o excedente Sofascore cai (a lista ESPN já vem
+ * reconciliada do servidor). Ao vivo não se passa finalScore: o
+ * Sofascore pode ter um gol que a ESPN ainda não polou.
  */
-export function mergeIncidents(espn: Incident[], sofa: Incident[]): Incident[] {
+export function mergeIncidents(
+  espn: Incident[],
+  sofa: Incident[],
+  finalScore?: { home: number; away: number },
+): Incident[] {
   const who = (i: Incident) => i.player?.name ?? i.playerIn?.name ?? '';
   // Mesmo lance, minuto EXATO (dentro de uma fonte o minuto não varia).
   const sameExact = (a: Incident, b: Incident): boolean => {
@@ -672,29 +777,145 @@ export function mergeIncidents(espn: Incident[], sofa: Incident[]): Incident[] {
     if (a.type === 'substitution' && (a.playerOut?.name ?? '') !== (b.playerOut?.name ?? '')) return false;
     return true;
   };
-  // Mesmo lance entre FONTES: a tolerância de ±1' só vale aqui (o
-  // minuto ESPN x Sofascore varia 1'); dois gols do mesmo jogador com
-  // 1' de diferença NA MESMA fonte continuam sendo dois gols.
+  // Mesmo lance entre FONTES (não-gols): a tolerância de ±1' só vale
+  // aqui (o minuto ESPN x Sofascore varia 1'); dois lances do mesmo
+  // jogador com 1' de diferença NA MESMA fonte continuam sendo dois.
+  // Os nomes comparam normalizados (playerNamesMatch).
   const sameCrossSource = (a: Incident, b: Incident): boolean => {
     if (a.type !== b.type || a.isHome !== b.isHome) return false;
-    if (who(a) !== who(b)) return false;
-    if (a.type === 'substitution' && (a.playerOut?.name ?? '') !== (b.playerOut?.name ?? '')) return false;
+    if (!playerNamesMatch(who(a), who(b))) return false;
+    if (a.type === 'substitution' && !playerNamesMatch(a.playerOut?.name ?? '', b.playerOut?.name ?? '')) return false;
     return Math.abs(a.time - b.time) <= 1;
   };
+  // Placar corrido implícito de cada gol ESPN, na ordem cronológica
+  // da lista ESPN (o n-ésimo gol deixa o placar com os gols de cada
+  // lado que já aconteceram até ele).
+  const espnGoals = [...espn]
+    .filter((i) => i.type === 'goal')
+    .sort((a, b) => a.time - b.time || (a.addedTime ?? 0) - (b.addedTime ?? 0));
+  const implied = new Map<Incident, { home: number; away: number }>();
+  {
+    let home = 0;
+    let away = 0;
+    for (const g of espnGoals) {
+      if (g.isHome) home += 1;
+      else away += 1;
+      implied.set(g, { home, away });
+    }
+  }
+  const runningAgrees = (espnGoal: Incident, sofaGoal: Incident): boolean => {
+    if (sofaGoal.homeScore === undefined || sofaGoal.awayScore === undefined) return false;
+    const run = implied.get(espnGoal);
+    return run !== undefined && run.home === sofaGoal.homeScore && run.away === sofaGoal.awayScore;
+  };
   const out: Incident[] = [];
-  const add = (i: Incident, crossSource: boolean) => {
+  // Gols Sofascore adicionados como evento novo (para a trava do
+  // placar final saber o que pode cortar sem tocar na ESPN).
+  const sofaAddedGoals = new Set<Incident>();
+  const add = (i: Incident, crossSource: boolean): Incident | null => {
     const dup = out.find((o) => (crossSource ? sameCrossSource(o, i) : sameExact(o, i)));
     if (dup) {
       if (dup.homeScore === undefined && i.homeScore !== undefined) {
         dup.homeScore = i.homeScore;
         dup.awayScore = i.awayScore;
       }
-      return;
+      return dup;
     }
-    out.push({ ...i });
+    const copy = { ...i };
+    out.push(copy);
+    return copy;
   };
-  for (const i of espn) add(i, false);
-  for (const i of sofa) add(i, true);
+  // A ESPN entra primeiro, inteira — é a vencedora da atribuição.
+  const keptEspnGoal = new Map<Incident, Incident>();
+  for (const i of espn) {
+    const kept = add(i, false);
+    if (i.type === 'goal' && kept) keptEspnGoal.set(i, kept);
+  }
+  // Gols: cada gol ESPN absorve no máximo um gol Sofascore.
+  const sofaGoals = sofa.filter((s) => s.type === 'goal');
+  const claimed = new Set<Incident>();
+  const dupOf = new Map<Incident, Incident>();
+  const enrichKeptGoal = (espnGoal: Incident, s: Incident): void => {
+    const kept = keptEspnGoal.get(espnGoal);
+    if (!kept) return;
+    if (kept.homeScore === undefined && s.homeScore !== undefined) {
+      kept.homeScore = s.homeScore;
+      kept.awayScore = s.awayScore;
+    }
+    if (!kept.assist1 && s.assist1) kept.assist1 = { ...s.assist1 };
+  };
+  const findSlot = (s: Incident, mode: 'score' | 'minute'): Incident | undefined => {
+    const candidates = espnGoals.filter(
+      (g) => !claimed.has(g) && g.isHome === s.isHome && Math.abs(g.time - s.time) <= 1,
+    );
+    if (candidates.length === 0) return undefined;
+    if (mode === 'score') {
+      return candidates.find((g) => runningAgrees(g, s));
+    }
+    candidates.sort((a, b) => Math.abs(a.time - s.time) - Math.abs(b.time - s.time));
+    return candidates[0];
+  };
+  // Passada 1: placar corrido confirmado reivindica o minuto.
+  for (const s of sofaGoals) {
+    const slot = findSlot(s, 'score');
+    if (slot) {
+      claimed.add(slot);
+      dupOf.set(s, slot);
+    }
+  }
+  // Passada 2: o resto — ou é duplicata de um minuto já reivindicado
+  // (mesmo placar corrido), ou reivindica o minuto livre mais
+  // próximo, ou é gol novo.
+  for (const s of sofaGoals) {
+    if (dupOf.has(s)) continue;
+    if (s.homeScore !== undefined && s.awayScore !== undefined) {
+      const agreed = espnGoals.find((g) => g.isHome === s.isHome && Math.abs(g.time - s.time) <= 1 && runningAgrees(g, s));
+      if (agreed) {
+        dupOf.set(s, agreed);
+        continue;
+      }
+    }
+    const slot = findSlot(s, 'minute');
+    if (slot) {
+      claimed.add(slot);
+      dupOf.set(s, slot);
+    }
+  }
+  for (const s of sofa) {
+    if (s.type === 'goal') {
+      const owner = dupOf.get(s);
+      if (owner) {
+        // Mesmo gol, atribuição ESPN vence. O duplicado Sofascore só
+        // enriquece o gol mantido: placar corrido e assistência.
+        enrichKeptGoal(owner, s);
+        continue;
+      }
+      // Gol só do Sofascore (a ESPN não o tem): entra — a trava do
+      // placar final abaixo corta se ele estourar o placar.
+      const copy = { ...s };
+      out.push(copy);
+      sofaAddedGoals.add(copy);
+      continue;
+    }
+    add(s, true);
+  }
+  // Trava do placar final (só jogo encerrado): nunca mais gols por
+  // lado que o placar — corta só os gols Sofascore excedentes, do
+  // último para o primeiro, nunca os da ESPN.
+  if (finalScore) {
+    for (const side of [true, false] as const) {
+      const limit = side ? finalScore.home : finalScore.away;
+      let excess = out.filter((i) => i.type === 'goal' && i.isHome === side).length - limit;
+      if (excess <= 0) continue;
+      for (let idx = out.length - 1; idx >= 0 && excess > 0; idx -= 1) {
+        const g = out[idx];
+        if (g.type === 'goal' && g.isHome === side && sofaAddedGoals.has(g)) {
+          out.splice(idx, 1);
+          excess -= 1;
+        }
+      }
+    }
+  }
   return out;
 }
 

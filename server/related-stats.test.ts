@@ -92,7 +92,7 @@ describe('selectRelated — tira "Continue lendo" (ArticleDetailView)', () => {
   });
 });
 
-describe('StatsDonut — donut de estatísticas (MatchDetailView)', () => {
+describe('StatsDonut — donut de estatísticas (MatchSummaryPanel)', () => {
   it('com stats: renderiza o donut com o total de finalizações no centro', () => {
     const html = renderToStaticMarkup(
       createElement(StatsDonut, { stats: STATS_FIXTURE, homeLabel: 'Time A', awayLabel: 'Time B' }),
@@ -125,10 +125,20 @@ describe('StatsDonut — donut de estatísticas (MatchDetailView)', () => {
 
   it('com stats null: a view mostra "Estatísticas indisponíveis" (correto)', () => {
     const code = src('src/views/MatchDetailView.tsx');
-    assert.ok(code.includes('{displayStats ? ('), 'donut não é condicionado a displayStats (ESPN ou Sofascore)');
-    assert.ok(code.includes('<StatsDonut'), 'view não usa StatsDonut');
     assert.ok(code.includes('Estatísticas indisponíveis'), 'estado null sem "Estatísticas indisponíveis"');
     assert.ok(code.includes('A fonte não forneceu estatísticas'), 'texto do estado vazio sumiu');
+  });
+
+  it('rodada 3: a página de detalhe NÃO usa mais o donut — os cartões por grupo são a apresentação única', () => {
+    const code = src('src/views/MatchDetailView.tsx');
+    assert.ok(!code.includes('<StatsDonut'), 'MatchDetailView ainda renderiza StatsDonut (rosca duplicando os cartões)');
+    assert.ok(!code.includes('import StatsDonut'), 'MatchDetailView ainda importa StatsDonut');
+    assert.ok(code.includes('<MatchStatsGroups'), 'view não usa MatchStatsGroups');
+    assert.ok(code.includes('displayGroups.length > 0'), 'cartões não são condicionados a displayGroups.length > 0');
+    assert.ok(code.includes('{displayStats && displayGroups.length > 0 ? ('), 'seção não exige stats + grupos');
+    // O componente continua existindo: o painel lateral o usa.
+    const panel = src('src/components/MatchSummaryPanel.tsx');
+    assert.ok(panel.includes('<StatsDonut'), 'MatchSummaryPanel perdeu o StatsDonut');
   });
 });
 
