@@ -1,7 +1,7 @@
 import { ArrowRight, Inbox, Trophy } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Article, Match } from '../types';
-import { formatDateTime, isLive, score, statusLabel } from '../lib/format';
+import { formatDateShort, formatDateTime, isLive, score, statusLabel } from '../lib/format';
 
 export function TeamLogo({ name, logo, size = 26 }: { name: string; logo?: string; size?: number }) {
   if (logo) {
@@ -121,7 +121,7 @@ export function LiveMatchRow({ match }: { match: Match }) {
       </span>
       <span className="live-meta">
         {match.round ? <b>{match.round}</b> : null}
-        {formatDateTime(match.startTimestamp)}
+        {formatDateShort(match.startTimestamp)}
       </span>
     </a>
   );

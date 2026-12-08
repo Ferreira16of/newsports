@@ -443,7 +443,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .live-row {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto minmax(0, 1fr) 92px;
+  grid-template-columns: 64px minmax(0, 1fr) auto minmax(0, 1fr) 108px;
   align-items: center; gap: 12px;
   padding: 13px 4px;
   border-bottom: 1px solid var(--color-line-soft);
@@ -473,7 +473,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .live-row .live-score small { color: var(--color-muted); font-size: 13px; font-weight: 600; }
 .live-row .live-meta {
   text-align: right; color: var(--color-muted); font-size: 10px; line-height: 1.5;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow-wrap: break-word;
 }
 .live-row .live-meta b { display: block; color: var(--color-paper); font-size: 11px; font-weight: 700; }
 

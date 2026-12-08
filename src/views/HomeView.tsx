@@ -3,6 +3,7 @@ import { ArrowRight, CalendarDays, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getLiveMatches, getNotes } from '../lib/api';
 import { formatDateLong, isLive, timeAgo, todayStr } from '../lib/format';
+import { partitionHomeArticles } from '../lib/home';
 import { ArticleCard, Empty, MatchCard, SectionHeading, SkeletonCard, TypoCover } from '../components/ui';
 
 export default function HomeView() {
@@ -53,9 +54,7 @@ export default function HomeView() {
     };
   }, []);
 
-  const hero = articles.find((a) => a.featured) || articles[0];
-  const numbered = articles.filter((a) => a.id !== hero?.id).slice(0, 4);
-  const latest = articles.filter((a) => a.id !== hero?.id).slice(4, 10);
+  const { hero, numbered, latest } = partitionHomeArticles(articles);
 
   return (
     <>

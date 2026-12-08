@@ -15,6 +15,16 @@ export function formatDateTime(value?: string | number): string {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "8 dez, 11:00" — formato curto para colunas estreitas (feed ao vivo). */
+export function formatDateShort(value?: string | number): string {
+  if (value === undefined || value === null || value === '') return 'Agora';
+  const date = typeof value === 'number' ? new Date(toMs(value)) : new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Agora';
+  return `${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}, ${formatTime(value)}`;
+}
+
 export function formatDateLong(value?: string | number): string {
   if (value === undefined || value === null || value === '') return '';
   // Data "AAAA-MM-DD" pura é meia-noite UTC no JS; no Brasil (-03) viraria o dia anterior.
