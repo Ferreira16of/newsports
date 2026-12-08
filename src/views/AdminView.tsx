@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
-import { CheckCircle2, AlertCircle, Bold, Italic, Link2, List, Lock, Quote, Send, Trash2, Type, Zap } from 'lucide-react';
+import { AlertCircle, Bold, CheckCircle2, ChevronLeft, Eye, FileText, Italic, Link2, List, Lock, PenLine, Quote, Send, Type, Zap } from 'lucide-react';
 import type { Article, QuickNote } from '../types';
 import { ApiError, createArticle, createNote, deleteArticle, deleteNote, getAdminToken, getArticles, getNotes, setAdminToken } from '../lib/api';
-import { formatDateTime } from '../lib/format';
+import { slugify } from '../lib/format';
+import { ARTICLE_BODY_CSS, renderBody } from '../lib/articleBody';
+import EditorRail, { type EditorField } from '../components/EditorRail';
+import EditorInfoRail from '../components/EditorInfoRail';
+import ManageTable from '../components/ManageTable';
 
-type Tab = 'article' | 'note' | 'manage';
+type Mode = 'article' | 'note' | 'manage';
 
 const ARTICLE_CATEGORIES: Array<Article['category']> = [
   'Futebol Brasileiro',
@@ -24,6 +28,24 @@ const NOTE_CATEGORIES: Array<QuickNote['category']> = [
   'BASTIDORES',
   'SELEÇÃO',
   'INTERNACIONAL',
+];
+
+const ARTICLE_FIELDS: EditorField[] = [
+  { id: 'titulo', label: 'Título', required: true },
+  { id: 'subtitulo', label: 'Subtítulo' },
+  { id: 'conteudo', label: 'Conteúdo', required: true },
+  { id: 'capa', label: 'Capa' },
+  { id: 'autor', label: 'Autor' },
+  { id: 'categoria', label: 'Categoria' },
+  { id: 'tags', label: 'Tags' },
+  { id: 'destaque', label: 'Destaque' },
+];
+
+const NOTE_FIELDS: EditorField[] = [
+  { id: 'texto', label: 'Texto', required: true },
+  { id: 'categoria', label: 'Categoria' },
+  { id: 'imagem', label: 'Imagem' },
+  { id: 'autor', label: 'Autor' },
 ];
 
 function RichEditor({
@@ -85,16 +107,24 @@ function RichEditor({
   );
 }
 
+/**
+ * Redação como editor em 3 colunas (Hygraph): trilho de campos +
+ * formulário central + trilho INFO; top bar com Publicar fixo;
+ * Gerenciar como tabela (Monday). Login compacto.
+ */
 export default function AdminView() {
   const [token, setToken] = useState<string | null>(() => getAdminToken());
   const [tokenInput, setTokenInput] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [tab, setTab] = useState<Tab>('article');
+  const [mode, setMode] = useState<Mode>('article');
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [articles, setArticles] = useState<Article[]>([]);
   const [notes, setNotes] = useState<QuickNote[]>([]);
+  const [activeField, setActiveField] = useState('titulo');
+  const [showPreview, setShowPreview] = useState(false);
+  const [publishedAt, setPublishedAt] = useState<string | undefined>(undefined);
 
   // Formulário de matéria
   const [title, setTitle] = useState('');
@@ -106,7 +136,6 @@ export default function AdminView() {
   const [category, setCategory] = useState<Article['category']>('Futebol Brasileiro');
   const [tags, setTags] = useState('');
   const [featured, setFeatured] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
 
   // Formulário de nota
   const [noteText, setNoteText] = useState('');
@@ -135,7 +164,6 @@ export default function AdminView() {
       setLoginError('Informe o token de administração.');
       return;
     }
-    // Valida o token com uma chamada autenticada; 401/403 = token inválido.
     setAdminToken(value);
     try {
       await getArticles();
@@ -146,7 +174,6 @@ export default function AdminView() {
         setAdminToken(null);
         setLoginError('Token inválido. Confira o ADMIN_TOKEN e tente novamente.');
       } else {
-        // Backend fora do ar: aceita o token localmente e deixa o erro aparecer nas ações.
         setToken(value);
         setLoginError('');
       }
@@ -167,6 +194,7 @@ export default function AdminView() {
     setTags('');
     setFeatured(false);
     setShowPreview(false);
+    setPublishedAt(undefined);
   };
 
   const handlePublishArticle = async (e: React.FormEvent) => {
@@ -191,6 +219,7 @@ export default function AdminView() {
         featured,
       });
       setStatus({ type: 'success', text: `Matéria "${created.title}" publicada com sucesso.` });
+      setPublishedAt(created.publishedAt);
       resetArticleForm();
       void loadContent();
     } catch (err) {
@@ -248,14 +277,15 @@ export default function AdminView() {
     }
   };
 
+  const scrollToField = (id: string) => {
+    setActiveField(id);
+    document.getElementById(`field-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   if (!token) {
     return (
       <div className="admin-login">
-        {/* Logo branco sobre fundo escuro (o painel usa navy no topo) */}
-        <div style={{ background: 'var(--color-navy)', border: '1px solid var(--color-line)', padding: '28px 20px 22px', marginBottom: 24 }}>
-          <img className="login-logo" src="/logo-ns-white.png" alt="New Sports" />
-          <div style={{ color: 'var(--color-neon)', fontSize: 10, fontWeight: 800, letterSpacing: '0.2em' }}>ÁREA DA REDAÇÃO</div>
-        </div>
+        <img className="login-logo" src="/logo-ns.svg" alt="New Sports" />
         <h1>Redação</h1>
         <p>
           Acesso restrito à equipe do New Sports. Informe o token de administração
@@ -286,14 +316,50 @@ export default function AdminView() {
     );
   }
 
+  const isManage = mode === 'manage';
+  const fields = mode === 'note' ? NOTE_FIELDS : ARTICLE_FIELDS;
+  const formId = mode === 'note' ? 'admin-note-form' : 'admin-article-form';
+  const titleText = mode === 'article' ? 'Nova matéria' : mode === 'note' ? 'Nova nota rápida' : 'Matérias publicadas';
+  const charCount = content.replace(/<[^>]*>/g, '').length;
+
   return (
-    <div style={{ maxWidth: 860, margin: '0 auto' }}>
-      <div className="page-intro">
-        <span className="eyebrow">Publicação editorial</span>
-        <h1>Redação</h1>
-        <p>Cadastre matérias e notas esportivas para publicação no portal.</p>
-        <button className="btn btn-ghost" onClick={handleLogout} type="button" style={{ marginTop: 14 }}>
+    <div className="admin-layout">
+      {/* Top bar do editor: voltar + título + Pré-visualizar + Publicar fixo. */}
+      <div className="editor-topbar">
+        {isManage ? (
+          <span className="editor-topbar-title">Redação</span>
+        ) : (
+          <button type="button" className="editor-topbar-back" onClick={() => setMode('manage')}>
+            <ChevronLeft size={16} /> Matérias
+          </button>
+        )}
+        <span className="editor-topbar-name">{titleText}</span>
+        <span className="editor-topbar-spacer" />
+        {!isManage && mode === 'article' && (
+          <button className="btn btn-ghost" type="button" onClick={() => setShowPreview((v) => !v)}>
+            <Eye size={14} /> {showPreview ? 'Editar' : 'Pré-visualizar'}
+          </button>
+        )}
+        {!isManage && (
+          <button className="btn btn-primary" type="submit" form={formId} disabled={submitting}>
+            <Send size={14} /> {submitting ? 'Publicando...' : 'Publicar'}
+          </button>
+        )}
+        <button className="btn btn-ghost" onClick={handleLogout} type="button">
           Sair da redação
+        </button>
+      </div>
+
+      {/* Alternância de modo (compacta, sob a top bar). */}
+      <div className="segmented editor-mode-switch" role="group" aria-label="Seções da redação">
+        <button type="button" className={`segmented-btn ${mode === 'article' ? 'active' : ''}`} onClick={() => setMode('article')}>
+          <FileText size={14} /> Nova matéria
+        </button>
+        <button type="button" className={`segmented-btn ${mode === 'note' ? 'active' : ''}`} onClick={() => setMode('note')}>
+          <Zap size={14} /> Nova nota rápida
+        </button>
+        <button type="button" className={`segmented-btn ${mode === 'manage' ? 'active' : ''}`} onClick={() => setMode('manage')}>
+          <PenLine size={14} /> Publicadas ({articles.length + notes.length})
         </button>
       </div>
 
@@ -304,102 +370,110 @@ export default function AdminView() {
         </p>
       )}
 
-      <div className="tabs" role="tablist" aria-label="Seções da redação">
-        <button className={`tab ${tab === 'article' ? 'active' : ''}`} onClick={() => setTab('article')} type="button">
-          Nova matéria
-        </button>
-        <button className={`tab ${tab === 'note' ? 'active' : ''}`} onClick={() => setTab('note')} type="button">
-          Nova nota rápida
-        </button>
-        <button className={`tab ${tab === 'manage' ? 'active' : ''}`} onClick={() => setTab('manage')} type="button">
-          Publicadas ({articles.length + notes.length})
-        </button>
-      </div>
-
-      {tab === 'article' && (
-        <form className="editor-form" onSubmit={handlePublishArticle} style={{ marginTop: 24 }}>
-          <div className="admin-panel">
-            <h2>Publicar matéria</h2>
-            <p className="panel-sub">O conteúdo é salvo como HTML e exibido com sanitização (DOMPurify).</p>
-            <div style={{ display: 'grid', gap: 16 }}>
-              <div className="field">
-                <label htmlFor="art-title">Título *</label>
-                <input id="art-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={180} placeholder="Ex: Palmeiras vira sobre o Flamengo no Allianz" />
-              </div>
-              <div className="field">
-                <label htmlFor="art-subtitle">Subtítulo</label>
-                <input id="art-subtitle" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={300} placeholder="Linha fina da matéria" />
-              </div>
-              <div className="field">
-                <label>Conteúdo *</label>
-                <RichEditor value={content} onChange={setContent} placeholder="Escreva o texto completo da matéria aqui..." />
-              </div>
-              <div className="field">
-                <label htmlFor="art-cover">Imagem principal (URL)</label>
-                <input id="art-cover" type="url" value={coverImage} onChange={(e) => setCoverImage(e.target.value)} placeholder="https://..." />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                <div className="field">
-                  <label htmlFor="art-author">Autor</label>
-                  <input id="art-author" value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={100} />
-                </div>
-                <div className="field">
-                  <label htmlFor="art-role">Cargo do autor</label>
-                  <input id="art-role" value={authorRole} onChange={(e) => setAuthorRole(e.target.value)} maxLength={100} />
-                </div>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                <div className="field">
-                  <label htmlFor="art-category">Categoria</label>
-                  <select id="art-category" value={category} onChange={(e) => setCategory(e.target.value as Article['category'])}>
-                    {ARTICLE_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label htmlFor="art-tags">Tags (separadas por vírgula)</label>
-                  <input id="art-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Palmeiras, Brasileirão, ..." />
-                </div>
-              </div>
-              <label className="check-row">
-                <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
-                Destacar na página inicial
-              </label>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button className="btn btn-primary" type="submit" disabled={submitting}>
-                  <Send size={14} /> {submitting ? 'Publicando...' : 'Publicar matéria'}
-                </button>
-                <button className="btn btn-ghost" type="button" onClick={() => setShowPreview((v) => !v)}>
-                  {showPreview ? 'Ocultar pré-visualização' : 'Pré-visualizar'}
+      {isManage ? (
+        <div className="admin-manage">
+          <ManageTable
+            articles={articles}
+            notes={notes}
+            onDeleteArticle={(id, t) => void handleDeleteArticle(id, t)}
+            onDeleteNote={(id) => void handleDeleteNote(id)}
+          />
+        </div>
+      ) : mode === 'article' ? (
+        <div className="editor-columns">
+          <EditorRail fields={fields} active={activeField} onSelect={scrollToField} />
+          <div className="editor-form-col">
+            {showPreview ? (
+              <div className="editor-preview">
+                <style>{ARTICLE_BODY_CSS}</style>
+                <span className="eyebrow">Pré-visualização — layout real da matéria</span>
+                <h1>{title || 'Sem título'}</h1>
+                {subtitle && <p className="editor-preview-subtitle">{subtitle}</p>}
+                <p className="editor-preview-byline">
+                  Por {author || 'Redação New Sports'} · {category}
+                </p>
+                {coverImage && <img src={coverImage} alt="" className="editor-preview-cover" />}
+                <div className="ns-article-body" dangerouslySetInnerHTML={{ __html: renderBody(content) }} />
+                <button className="btn btn-ghost" type="button" onClick={() => setShowPreview(false)}>
+                  Voltar a editar
                 </button>
               </div>
-              {showPreview && (
-                <div className="preview-box">
-                  <span className="eyebrow">Pré-visualização (conteúdo sanitizado)</span>
-                  <h2 style={{ margin: '10px 0', fontSize: 26, textTransform: 'uppercase' }}>{title || 'Sem título'}</h2>
-                  {coverImage && <img src={coverImage} alt="" style={{ width: '100%', maxHeight: 300, objectFit: 'cover', marginBottom: 14 }} />}
-                  <div className="article-body" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content) }} />
+            ) : (
+              <form id={formId} className="editor-form" onSubmit={handlePublishArticle}>
+                <div className="field" id="field-titulo">
+                  <label htmlFor="art-title">
+                    Título <span className="required-badge">Obrigatório</span>
+                  </label>
+                  <input id="art-title" value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={180} placeholder="Ex: Palmeiras vira sobre o Flamengo no Allianz" />
                 </div>
-              )}
-            </div>
+                <div className="field" id="field-subtitulo">
+                  <label htmlFor="art-subtitle">Subtítulo</label>
+                  <input id="art-subtitle" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} maxLength={300} placeholder="Linha fina da matéria" />
+                </div>
+                <div className="field" id="field-conteudo">
+                  <label>
+                    Conteúdo <span className="required-badge">Obrigatório</span>
+                  </label>
+                  <RichEditor value={content} onChange={setContent} placeholder="Escreva o texto completo da matéria aqui..." />
+                </div>
+                <div className="field" id="field-capa">
+                  <label htmlFor="art-cover">Imagem principal (URL)</label>
+                  <input id="art-cover" type="url" value={coverImage} onChange={(e) => setCoverImage(e.target.value)} placeholder="https://..." />
+                </div>
+                <div className="editor-form-row" id="field-autor">
+                  <div className="field">
+                    <label htmlFor="art-author">Autor</label>
+                    <input id="art-author" value={author} onChange={(e) => setAuthor(e.target.value)} maxLength={100} />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="art-role">Cargo do autor</label>
+                    <input id="art-role" value={authorRole} onChange={(e) => setAuthorRole(e.target.value)} maxLength={100} />
+                  </div>
+                </div>
+                <div className="editor-form-row" id="field-categoria">
+                  <div className="field">
+                    <label htmlFor="art-category">Categoria</label>
+                    <select id="art-category" value={category} onChange={(e) => setCategory(e.target.value as Article['category'])}>
+                      {ARTICLE_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="field" id="field-tags">
+                    <label htmlFor="art-tags">Tags (separadas por vírgula)</label>
+                    <input id="art-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Palmeiras, Brasileirão, ..." />
+                  </div>
+                </div>
+                <label className="check-row" id="field-destaque">
+                  <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+                  Destacar na página inicial
+                </label>
+              </form>
+            )}
           </div>
-        </form>
-      )}
-
-      {tab === 'note' && (
-        <form className="editor-form" onSubmit={handlePublishNote} style={{ marginTop: 24 }}>
-          <div className="admin-panel">
-            <h2>Publicar nota rápida</h2>
-            <p className="panel-sub">Flash curto para o feed de notas. Máximo de 800 caracteres.</p>
-            <div style={{ display: 'grid', gap: 16 }}>
-              <div className="field">
-                <label htmlFor="note-text">Texto *</label>
+          <EditorInfoRail
+            status={publishedAt ? 'Publicado' : 'Rascunho'}
+            slug={slugify(title)}
+            charCount={charCount}
+            publishedAt={publishedAt}
+            featured={featured}
+            onToggleFeatured={() => setFeatured((v) => !v)}
+          />
+        </div>
+      ) : (
+        <div className="editor-columns">
+          <EditorRail fields={fields} active={activeField} onSelect={scrollToField} />
+          <div className="editor-form-col">
+            <form id={formId} className="editor-form" onSubmit={handlePublishNote}>
+              <div className="field" id="field-texto">
+                <label htmlFor="note-text">
+                  Texto <span className="required-badge">Obrigatório</span>
+                </label>
                 <textarea id="note-text" value={noteText} onChange={(e) => setNoteText(e.target.value)} required maxLength={800} rows={4} placeholder="Ex: Escalação confirmada: ..." />
               </div>
-              <div className="field">
+              <div className="field" id="field-categoria">
                 <label htmlFor="note-category">Categoria</label>
                 <select id="note-category" value={noteCategory} onChange={(e) => setNoteCategory(e.target.value as QuickNote['category'])}>
                   {NOTE_CATEGORIES.map((c) => (
@@ -409,71 +483,24 @@ export default function AdminView() {
                   ))}
                 </select>
               </div>
-              <div className="field">
+              <div className="field" id="field-imagem">
                 <label htmlFor="note-image">Imagem (URL, opcional)</label>
                 <input id="note-image" type="url" value={noteImage} onChange={(e) => setNoteImage(e.target.value)} placeholder="https://..." />
               </div>
-              <div className="field">
+              <div className="field" id="field-autor">
                 <label htmlFor="note-author">Autor</label>
                 <input id="note-author" value={noteAuthor} onChange={(e) => setNoteAuthor(e.target.value)} maxLength={100} />
               </div>
-              <div>
-                <button className="btn btn-primary" type="submit" disabled={submitting}>
-                  <Zap size={14} /> {submitting ? 'Publicando...' : 'Publicar nota'}
-                </button>
-              </div>
-            </div>
+            </form>
           </div>
-        </form>
-      )}
-
-      {tab === 'manage' && (
-        <div style={{ marginTop: 24, display: 'grid', gap: 24 }}>
-          <div className="admin-panel">
-            <h2>Matérias publicadas ({articles.length})</h2>
-            {articles.length === 0 ? (
-              <p className="panel-sub">Nenhuma matéria publicada ainda.</p>
-            ) : (
-              articles.map((a) => (
-                <div className="admin-list-row" key={a.id}>
-                  <div style={{ minWidth: 0 }}>
-                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.title}</strong>
-                    <small>
-                      {a.category} · {formatDateTime(a.publishedAt)}
-                    </small>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                    <a className="btn btn-ghost" href={`/noticias/${encodeURIComponent(a.slug)}`}>
-                      Ver
-                    </a>
-                    <button className="btn btn-danger" onClick={() => void handleDeleteArticle(a.id, a.title)} type="button" aria-label={`Excluir ${a.title}`}>
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="admin-panel">
-            <h2>Notas rápidas ({notes.length})</h2>
-            {notes.length === 0 ? (
-              <p className="panel-sub">Nenhuma nota publicada ainda.</p>
-            ) : (
-              notes.map((n) => (
-                <div className="admin-list-row" key={n.id}>
-                  <div style={{ minWidth: 0 }}>
-                    <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.text}</strong>
-                    <small>
-                      {n.category} · {formatDateTime(n.publishedAt)}
-                    </small>
-                  </div>
-                  <button className="btn btn-danger" onClick={() => void handleDeleteNote(n.id)} type="button" aria-label="Excluir nota">
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
+          <EditorInfoRail
+            status="Rascunho"
+            slug=""
+            charCount={noteText.length}
+            featured={false}
+            onToggleFeatured={() => undefined}
+            showFeatured={false}
+          />
         </div>
       )}
     </div>

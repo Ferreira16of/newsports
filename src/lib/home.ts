@@ -1,25 +1,96 @@
-import type { Article } from '../types';
-
-export interface HomePartition {
-  hero?: Article;
-  numbered: Article[];
-  latest: Article[];
-}
+import type { Article, QuickNote } from '../types';
+import { dateGroupLabel } from './format';
 
 /**
- * Particiona as matérias da home em destaque (hero), lista numerada
- * "Em destaque" e grade "Últimas notícias".
- *
- * Redesign 2026-12-08: cada matéria aparece no máximo uma vez. A grade
- * mostra só o que sobra depois do hero e dos 4 numerados — com 1 matéria,
- * a grade fica vazia e a seção "Últimas notícias" some da home (em vez de
- * repetir o destaque ou afirmar que não há notícias havendo matéria no ar).
- * Com poucas matérias, a cobertura é o hero + a lista numerada.
+ * Feed único da home / notícias / notas (redesign total 2026-12-08):
+ * matérias e notas viram linhas de uma timeline cronológica com
+ * agrupadores de data — sem hero, sem lista numerada, sem grade.
+ * Substitui `partitionHomeArticles` (removido).
  */
-export function partitionHomeArticles(articles: Article[]): HomePartition {
-  const hero = articles.find((a) => a.featured) || articles[0];
-  const rest = articles.filter((a) => a.id !== hero?.id);
-  const numbered = rest.slice(0, 4);
-  const latest = rest.slice(4, 10);
-  return { hero, numbered, latest };
+
+export interface FeedItem {
+  id: string;
+  kind: 'article' | 'note';
+  publishedAt: string;
+  article?: Article;
+  note?: QuickNote;
+}
+
+export interface FeedGroup {
+  label: string;
+  items: FeedItem[];
+}
+
+function publishedMs(item: FeedItem): number {
+  const ms = new Date(item.publishedAt).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+/** Mescla matérias e notas numa lista única, mais recente primeiro. */
+export function toFeedItems(articles: Article[], notes: QuickNote[]): FeedItem[] {
+  const items: FeedItem[] = [
+    ...articles.map((article) => ({ id: `a-${article.id}`, kind: 'article' as const, publishedAt: article.publishedAt, article })),
+    ...notes.map((note) => ({ id: `n-${note.id}`, kind: 'note' as const, publishedAt: note.publishedAt, note })),
+  ];
+  return items.sort((a, b) => publishedMs(b) - publishedMs(a));
+}
+
+/** Agrupa itens já ordenados por data, com rótulo ("Hoje", "Ontem", "12 de dezembro"). */
+export function groupFeedItems(items: FeedItem[], limit = 12): FeedGroup[] {
+  const groups: FeedGroup[] = [];
+  let taken = 0;
+  for (const item of items) {
+    if (taken >= limit) break;
+    const label = dateGroupLabel(item.publishedAt);
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(item);
+    else groups.push({ label, items: [item] });
+    taken += 1;
+  }
+  return groups;
+}
+
+/** Home: feed único cronológico (matérias + notas), até `limit` itens. */
+export function buildHomeFeed(articles: Article[], notes: QuickNote[], limit = 12): FeedGroup[] {
+  return groupFeedItems(toFeedItems(articles, notes), limit);
+}
+
+/** Rótulo de agrupador do live blog de notas: "Agora" / "Há 1 hora" / "Hoje mais cedo" / "Ontem" / data. */
+export function noteRecencyLabel(publishedAt: string, nowMs = Date.now()): string {
+  const ms = new Date(publishedAt).getTime();
+  if (Number.isNaN(ms)) return 'Hoje mais cedo';
+  const diffMin = Math.floor((nowMs - ms) / 60000);
+  if (diffMin < 10) return 'Agora';
+  if (diffMin < 120) return 'Há 1 hora';
+  const now = new Date(nowMs);
+  const d = new Date(ms);
+  const sameDay = now.toDateString() === d.toDateString();
+  if (sameDay) return 'Hoje mais cedo';
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (yesterday.toDateString() === d.toDateString()) return 'Ontem';
+  return dateGroupLabel(publishedAt);
+}
+
+/** Agrupa notas para o live blog, na ordem de recência do rótulo. */
+export function groupNotesByRecency(notes: QuickNote[]): FeedGroup[] {
+  const order = ['Agora', 'Há 1 hora', 'Hoje mais cedo', 'Ontem'];
+  const groups: FeedGroup[] = [];
+  const sorted = [...notes].sort(
+    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+  );
+  for (const note of sorted) {
+    const label = noteRecencyLabel(note.publishedAt);
+    const existing = groups.find((g) => g.label === label);
+    const item: FeedItem = { id: `n-${note.id}`, kind: 'note', publishedAt: note.publishedAt, note };
+    if (existing) existing.items.push(item);
+    else {
+      // Grupos de recência primeiro; datas antigas vão para o fim.
+      const idx = order.indexOf(label);
+      const insertAt = idx === -1 ? groups.length : groups.findIndex((g) => order.indexOf(g.label) === -1 || order.indexOf(g.label) > idx);
+      if (insertAt === -1) groups.push({ label, items: [item] });
+      else groups.splice(insertAt, 0, { label, items: [item] });
+    }
+  }
+  return groups;
 }

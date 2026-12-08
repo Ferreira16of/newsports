@@ -119,3 +119,52 @@ export function dateLabel(dateStr: string): string {
   if (Number.isNaN(d.getTime())) return dateStr;
   return new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(d);
 }
+
+/** Rótulo de agrupador de data do feed: "Hoje" / "Ontem" / "12 de dezembro" (com ano quando não é o ano atual). */
+export function dateGroupLabel(value?: string | number, now = new Date()): string {
+  if (value === undefined || value === null || value === '') return 'Hoje';
+  const ms = typeof value === 'number' ? toMs(value) : new Date(value).getTime();
+  if (!ms || Number.isNaN(ms)) return 'Hoje';
+  const d = new Date(ms);
+  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (sameDay(d, now)) return 'Hoje';
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (sameDay(d, yesterday)) return 'Ontem';
+  const withYear = d.getFullYear() !== now.getFullYear();
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit',
+    month: 'long',
+    ...(withYear ? { year: 'numeric' } : {}),
+  }).format(d);
+}
+
+/** Saudação da home ("Bom dia" / "Boa tarde" / "Boa noite") pela hora local. */
+export function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h < 6) return 'Boa noite';
+  if (h < 12) return 'Bom dia';
+  if (h < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+/** Rótulo curto de dia ("sex", 5) para os chips do DayStrip. */
+export function dayChipLabel(dateStr: string): { dow: string; day: number; monthYear: string } {
+  const d = new Date(`${dateStr}T12:00:00`);
+  return {
+    dow: new Intl.DateTimeFormat('pt-BR', { weekday: 'short' }).format(d).replace('.', ''),
+    day: d.getDate(),
+    monthYear: new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(d),
+  };
+}
+
+/** Slug de URL a partir de um texto (título de matéria ou h2 do corpo). */
+export function slugify(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}

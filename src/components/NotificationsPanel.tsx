@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellRing, CalendarDays, Goal, Megaphone, Newspaper } from 'lucide-react';
+import { Bell, CalendarDays, Goal, Newspaper } from 'lucide-react';
 import type { AppNotification } from '../types';
 import { getNotifications } from '../lib/api';
-import { timeAgo } from '../lib/format';
+import { dateGroupLabel, timeAgo } from '../lib/format';
 import EmptyState from './EmptyState';
 
 type NotifTab = 'goals' | 'starts' | 'news';
 
 const TABS: Array<{ key: NotifTab; label: string; icon: typeof Goal }> = [
   { key: 'goals', label: 'Gols', icon: Goal },
-  { key: 'starts', label: 'Início de jogo', icon: CalendarDays },
+  { key: 'starts', label: 'Início', icon: CalendarDays },
   { key: 'news', label: 'Notícias', icon: Newspaper },
 ];
 
@@ -34,13 +34,9 @@ function notificationHref(n: AppNotification): string | null {
 }
 
 /**
- * Painel de notificações com abas (Loom): Gols / Início de jogo /
- * Notícias, com estados vazios com explicação + ação. Usa só as
- * notificações reais de `GET /api/notifications` — nada é inventado.
- *
- * NÃO montado em nenhuma rota ainda: `App.tsx` e `MyTeamsView.tsx`
- * são do trabalhador A. Para exibir, montar este componente em
- * "Meus times" (abaixo do interruptor de push) ou numa rota própria.
+ * Timeline de notificações (Shortcut): abas internas Gols/Início/
+ * Notícias + linhas com avatar + frase + hora + agrupador "Hoje".
+ * Usa só as notificações reais de `GET /api/notifications`.
  */
 export default function NotificationsPanel() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -72,38 +68,47 @@ export default function NotificationsPanel() {
   }, [notifications]);
 
   const visible = useMemo(
-    () => notifications.filter((n) => tabOf(n) === tab),
+    () =>
+      notifications
+        .filter((n) => tabOf(n) === tab)
+        .sort((a, b) => b.timestamp - a.timestamp),
     [notifications, tab],
   );
 
+  const grouped = useMemo(() => {
+    const groups = new Map<string, AppNotification[]>();
+    for (const n of visible) {
+      const label = dateGroupLabel(n.timestamp);
+      const list = groups.get(label) ?? [];
+      list.push(n);
+      groups.set(label, list);
+    }
+    return Array.from(groups.entries());
+  }, [visible]);
+
   return (
-    <section className="rounded-xl border border-white/10 bg-[#0D1738] p-5 text-[#F7F8F8]" aria-label="Notificações">
-      <div className="flex items-center gap-2">
-        <BellRing size={16} className="text-[#7A73FF]" />
-        <h2 className="m-0 font-sans text-[18px] font-extrabold uppercase text-white">Notificações</h2>
+    <section className="notifications-timeline" aria-label="Notificações">
+      <div className="notifications-timeline-head">
+        <h2>Atividade</h2>
         {notifications.length > 0 && (
-          <span className="rounded-full bg-[#635BFF] px-2 py-0.5 font-mono text-[11px] font-extrabold text-white">
+          <span className="notifications-count">
             {notifications.filter((n) => !n.read).length} novas
           </span>
         )}
       </div>
 
-      <div className="mt-4 flex gap-5 overflow-x-auto border-b border-white/10" role="tablist" aria-label="Filtrar notificações">
+      <div className="segmented notifications-tabs" role="tablist" aria-label="Filtrar notificações">
         {TABS.map((t) => (
           <button
             key={t.key}
-            className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 bg-transparent px-0.5 py-2.5 text-[12px] font-extrabold uppercase tracking-[0.05em] transition-colors ${
-              tab === t.key
-                ? 'border-[#635BFF] text-[#F7F8F8]'
-                : 'border-transparent text-[#8A8F98] hover:text-[#D0D6E0]'
-            }`}
-            onClick={() => setTab(t.key)}
+            type="button"
             role="tab"
             aria-selected={tab === t.key}
-            type="button"
+            className={`segmented-btn ${tab === t.key ? 'active' : ''}`}
+            onClick={() => setTab(t.key)}
           >
             <t.icon size={14} /> {t.label}
-            <span className="font-mono text-[11px] text-[#8A8F98]">({counts[t.key]})</span>
+            <span className="segmented-count">({counts[t.key]})</span>
           </button>
         ))}
       </div>
@@ -146,50 +151,44 @@ export default function NotificationsPanel() {
           </EmptyState>
         </div>
       ) : (
-        <ul className="m-0 mt-2 list-none p-0">
-          {visible.map((n) => {
-            const href = notificationHref(n);
-            const inner = (
-              <>
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="flex items-center gap-2 text-[13px] font-bold leading-snug text-[#F7F8F8]">
-                    {!n.read && (
-                      <i className="h-2 w-2 shrink-0 rounded-full bg-[#7A73FF]" aria-label="Não lida" />
+        grouped.map(([label, list]) => (
+          <div className="notifications-group" key={label}>
+            <h3 className="feed-group-label">{label}</h3>
+            <ul className="notifications-list">
+              {list.map((n) => {
+                const href = notificationHref(n);
+                const inner = (
+                  <>
+                    <span className="notifications-avatar" aria-hidden="true">
+                      {tab === 'goals' ? <Goal size={15} /> : tab === 'starts' ? <CalendarDays size={15} /> : <Newspaper size={15} />}
+                    </span>
+                    <span className="notifications-text">
+                      <span className="notifications-title">
+                        {!n.read && <i className="notifications-unread" aria-label="Não lida" />}
+                        {n.title}
+                      </span>
+                      <span className="notifications-message">{n.message}</span>
+                      <span className="notifications-time">{timeAgo(n.timestamp)}</span>
+                    </span>
+                    {n.minute ? <span className="notifications-minute">{n.minute}</span> : null}
+                  </>
+                );
+                return (
+                  <li key={String(n.id)}>
+                    {href ? (
+                      <a href={href} className="notifications-row">
+                        {inner}
+                      </a>
+                    ) : (
+                      <div className="notifications-row">{inner}</div>
                     )}
-                    {n.title}
-                  </span>
-                  <span className="text-[13px] leading-snug text-[#D0D6E0]">{n.message}</span>
-                  <span className="font-mono text-[11px] text-[#8A8F98]">{timeAgo(n.timestamp)}</span>
-                </span>
-                {n.minute ? (
-                  <span className="shrink-0 border border-white/15 bg-[#0C2E4E] px-2 py-1 font-mono text-[12px] font-extrabold text-[#9ECBFF]">
-                    {n.minute}
-                  </span>
-                ) : null}
-              </>
-            );
-            return (
-              <li key={String(n.id)} className="border-b border-white/10 last:border-b-0">
-                {href ? (
-                  <a href={href} className="flex items-start gap-3 rounded-md px-2 py-3.5 transition-colors hover:bg-white/[0.04]">
-                    {inner}
-                  </a>
-                ) : (
-                  <div className="flex items-start gap-3 px-2 py-3.5">{inner}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
       )}
-
-      <p className="mb-0 mt-4 flex items-center gap-2 text-[11px] text-[#8A8F98]">
-        <Megaphone size={13} className="text-[#7A73FF]" />
-        Continue acompanhando:
-        <a href="/ao-vivo" className="font-bold text-[#7A73FF] transition-colors hover:text-[#9ECBFF]">
-          ver os jogos ao vivo →
-        </a>
-      </p>
     </section>
   );
 }

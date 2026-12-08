@@ -1,160 +1,234 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, Trophy } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Match } from '../types';
 import { getCalendar } from '../lib/api';
 import { dateLabel, isFinished, isLive, isScheduled, shiftDate, todayStr } from '../lib/format';
-import { Empty, MatchCard, competitionColor } from '../components/ui';
+import { loadFollowedTeams } from '../lib/push';
+import { Empty } from '../components/ui';
+import DayStrip, { type DayStripDay } from '../components/DayStrip';
+import DayListRow from '../components/DayListRow';
+import WidgetHeading from '../components/WidgetHeading';
 
 type StatusFilter = 'ALL' | 'LIVE' | 'FINISHED' | 'SCHEDULED';
 
+function readDateParam(): string {
+  const params = new URLSearchParams(window.location.search);
+  const d = params.get('data');
+  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : todayStr();
+}
+
+/**
+ * Calendário como lista vertical de dias (Craft): DayStrip sticky +
+ * segmented de status + DayListRows (tile de data + linhas densas) +
+ * "Mostrar dias anteriores" / "Carregar mais dias" + rail "Sua semana".
+ */
 export default function CalendarView() {
-  const [selectedDate, setSelectedDate] = useState(todayStr());
-  const [matches, setMatches] = useState<Match[]>([]);
+  const [anchor, setAnchor] = useState(readDateParam());
+  const [days, setDays] = useState<Record<string, Match[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [followedCount, setFollowedCount] = useState(0);
+
+  // Sincroniza com ?data= quando a navegação muda (home, DayStrip).
+  useEffect(() => {
+    const sync = () => setAnchor(readDateParam());
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+
+  const windowDates = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDate(anchor, i)), [anchor]);
+
+  useEffect(() => {
+    setFollowedCount(loadFollowedTeams().length);
+  }, []);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    (async () => {
-      try {
-        const data = await getCalendar(selectedDate);
-        if (active) setMatches(data);
-      } catch (e) {
-        if (active) {
-          setMatches([]);
-          setError(e instanceof Error ? e.message : 'Não foi possível carregar o calendário.');
-        }
-      } finally {
+    void Promise.all(
+      windowDates.map((d) =>
+        getCalendar(d)
+          .then((list) => ({ date: d, matches: list }))
+          .catch(() => ({ date: d, matches: [] as Match[] })),
+      ),
+    )
+      .then((results) => {
+        if (!active) return;
+        const map: Record<string, Match[]> = {};
+        for (const r of results) map[r.date] = r.matches;
+        setDays(map);
+      })
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : 'Não foi possível carregar o calendário.');
+      })
+      .finally(() => {
         if (active) setLoading(false);
-      }
-    })();
+      });
     return () => {
       active = false;
     };
-  }, [selectedDate]);
+  }, [windowDates]);
 
-  const filtered = useMemo(() => {
-    if (statusFilter === 'LIVE') return matches.filter(isLive);
-    if (statusFilter === 'FINISHED') return matches.filter(isFinished);
-    if (statusFilter === 'SCHEDULED') return matches.filter(isScheduled);
-    return matches;
-  }, [matches, statusFilter]);
+  const stripDays: DayStripDay[] = useMemo(
+    () =>
+      windowDates.map((date) => {
+        const list = days[date] ?? [];
+        return { date, count: list.length, hasLive: list.some(isLive) };
+      }),
+    [windowDates, days],
+  );
 
-  const grouped = useMemo(() => {
-    const groups = new Map<string, Match[]>();
-    for (const m of filtered) {
-      const name = m.tournament?.name || 'Outras competições';
-      const list = groups.get(name) ?? [];
-      list.push(m);
-      groups.set(name, list);
-    }
-    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
-  }, [filtered]);
+  const counts = useMemo(() => {
+    const all = windowDates.flatMap((d) => days[d] ?? []);
+    return {
+      all: all.length,
+      live: all.filter(isLive).length,
+      finished: all.filter(isFinished).length,
+      scheduled: all.filter(isScheduled).length,
+    };
+  }, [windowDates, days]);
 
-  const today = todayStr();
-  const yesterday = todayStr(-1);
-  const tomorrow = todayStr(1);
+  const filterMatch = (m: Match) => {
+    if (statusFilter === 'LIVE') return isLive(m);
+    if (statusFilter === 'FINISHED') return isFinished(m);
+    if (statusFilter === 'SCHEDULED') return isScheduled(m);
+    return true;
+  };
+
+  const selectDay = (date: string) => {
+    setAnchor(date);
+    window.history.replaceState({}, '', `/calendario?data=${date}`);
+    document.getElementById('calendar-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const weekSummary = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const date = shiftDate(todayStr(), i);
+        return { date, count: (days[date] ?? []).length, hasLive: (days[date] ?? []).some(isLive) };
+      }),
+    [days],
+  );
 
   return (
-    <>
-      <div className="page-intro">
-        <span className="eyebrow">Todas as competições disponíveis</span>
-        <h1>Calendário</h1>
-        <p>Consulte os jogos de futebol por data. Use as setas ou selecione um dia.</p>
-      </div>
-
-      <div className="calendar-toolbar">
-        <button className="icon-button" aria-label="Dia anterior" onClick={() => setSelectedDate(shiftDate(selectedDate, -1))} type="button">
-          <ChevronLeft size={17} />
-        </button>
-        <button onClick={() => setSelectedDate(today)} type="button" className={selectedDate === today ? 'active' : ''}>
-          Hoje
-        </button>
-        <button onClick={() => setSelectedDate(yesterday)} type="button" className={selectedDate === yesterday ? 'active' : ''}>
-          Ontem
-        </button>
-        <button onClick={() => setSelectedDate(tomorrow)} type="button" className={selectedDate === tomorrow ? 'active' : ''}>
-          Amanhã
-        </button>
-        <button className="icon-button" aria-label="Próximo dia" onClick={() => setSelectedDate(shiftDate(selectedDate, 1))} type="button">
-          <ChevronRight size={17} />
-        </button>
-        <label>
-          Escolher data
-          <input aria-label="Escolher data" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} />
-        </label>
-      </div>
-
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
-        {!loading && (
-          <>
-            <button className={`pill ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')} type="button">
-              Todos ({matches.length})
-            </button>
-            <button className={`pill ${statusFilter === 'LIVE' ? 'active-red' : ''}`} onClick={() => setStatusFilter('LIVE')} type="button">
-              ● Ao vivo ({matches.filter(isLive).length})
-            </button>
-            <button className={`pill ${statusFilter === 'FINISHED' ? 'active' : ''}`} onClick={() => setStatusFilter('FINISHED')} type="button">
-              Finalizados ({matches.filter(isFinished).length})
-            </button>
-            <button className={`pill ${statusFilter === 'SCHEDULED' ? 'active' : ''}`} onClick={() => setStatusFilter('SCHEDULED')} type="button">
-              Agendados ({matches.filter(isScheduled).length})
-            </button>
-          </>
-        )}
-      </div>
-
-      <div className="calendar-date">
-        <CalendarDays size={20} />
-        <h2 style={{ textTransform: 'capitalize' }}>{dateLabel(selectedDate)}</h2>
-      </div>
-
-      {error && (
-        <p className="inline-alert" role="status">
-          {error}
-        </p>
-      )}
-
-      {loading ? (
-        <div style={{ display: 'grid', gap: 18 }}>
-          <div className="skeleton" style={{ height: 220 }} />
-          <div className="skeleton" style={{ height: 220 }} />
-        </div>
-      ) : grouped.length === 0 ? (
-        <Empty
-          title="Nenhuma partida nesta data"
-          action={
-            <button className="btn btn-primary" type="button" onClick={() => setSelectedDate(todayStr())}>
-              Voltar para hoje
-            </button>
-          }
-        >
-          Não há jogos registrados para este dia. Tente outra data no calendário.
-        </Empty>
-      ) : (
-        grouped.map(([tournamentName, leagueMatches]) => (
-          <section
-            className="tournament-group"
-            key={tournamentName}
-            style={{ '--group-color': competitionColor(tournamentName) } as React.CSSProperties}
+    <div className="calendar-layout">
+      <div className="calendar-main">
+        {/* Faixa de dias sticky sob a top bar. */}
+        <div className="calendar-strip-bar">
+          <button
+            type="button"
+            className="icon-button calendar-strip-arrow"
+            aria-label="Semana anterior"
+            onClick={() => selectDay(shiftDate(anchor, -7))}
           >
-            <h3>
-              <Trophy size={15} /> {tournamentName}
-            </h3>
-            <div className="match-grid">
-              {leagueMatches.map((m) => (
-                <MatchCard key={String(m.id)} match={m} />
-              ))}
-            </div>
-          </section>
-        ))
-      )}
-      {!loading && grouped.length > 0 && (
-        <p style={{ color: 'var(--color-secondary)', fontSize: 12 }}>{filtered.length} partidas nesta data.</p>
-      )}
-    </>
+            <ChevronLeft size={17} />
+          </button>
+          <div className="calendar-strip-middle">
+            <span className="calendar-month">{dateLabel(anchor).replace(/^\w+,\s*/, '')}</span>
+            <DayStrip days={stripDays} selected={anchor} onSelect={selectDay} />
+          </div>
+          <button
+            type="button"
+            className="icon-button calendar-strip-arrow"
+            aria-label="Próxima semana"
+            onClick={() => selectDay(shiftDate(anchor, 7))}
+          >
+            <ChevronRight size={17} />
+          </button>
+          <label className="calendar-date-picker">
+            Escolher data
+            <input
+              aria-label="Escolher data"
+              type="date"
+              value={anchor}
+              onChange={(e) => {
+                if (e.target.value) selectDay(e.target.value);
+              }}
+            />
+          </label>
+        </div>
+
+        {/* Segmented de status com contagens. */}
+        <div className="segmented calendar-status" role="group" aria-label="Filtrar por status">
+          <button type="button" className={`segmented-btn ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')}>
+            Todos ({counts.all})
+          </button>
+          <button type="button" className={`segmented-btn ${statusFilter === 'LIVE' ? 'active' : ''}`} onClick={() => setStatusFilter('LIVE')}>
+            Ao vivo ({counts.live})
+          </button>
+          <button type="button" className={`segmented-btn ${statusFilter === 'FINISHED' ? 'active' : ''}`} onClick={() => setStatusFilter('FINISHED')}>
+            Finalizados ({counts.finished})
+          </button>
+          <button type="button" className={`segmented-btn ${statusFilter === 'SCHEDULED' ? 'active' : ''}`} onClick={() => setStatusFilter('SCHEDULED')}>
+            Agendados ({counts.scheduled})
+          </button>
+        </div>
+
+        {error && (
+          <p className="inline-alert" role="status">
+            {error}
+          </p>
+        )}
+
+        <button type="button" className="calendar-more-days" onClick={() => selectDay(shiftDate(anchor, -7))}>
+          Mostrar dias anteriores ↑
+        </button>
+
+        {loading ? (
+          <div style={{ display: 'grid', gap: 18 }}>
+            <div className="skeleton" style={{ height: 180 }} />
+            <div className="skeleton" style={{ height: 180 }} />
+          </div>
+        ) : counts.all === 0 ? (
+          <Empty
+            title="Nenhuma partida nesta semana"
+            action={
+              <button className="btn btn-primary" type="button" onClick={() => selectDay(todayStr())}>
+                Voltar para hoje
+              </button>
+            }
+          >
+            Não há jogos registrados para estes dias. Tente outra data no calendário.
+          </Empty>
+        ) : (
+          <div className="calendar-list" id="calendar-list">
+            {windowDates.map((date) => (
+              <DayListRow key={date} date={date} matches={(days[date] ?? []).filter(filterMatch)} id={`day-${date}`} />
+            ))}
+          </div>
+        )}
+
+        <button type="button" className="calendar-more-days" onClick={() => selectDay(shiftDate(anchor, 7))}>
+          Carregar mais dias ↓
+        </button>
+      </div>
+
+      {/* Rail direito (desktop): "Sua semana". */}
+      <aside className="calendar-rail" aria-label="Sua semana">
+        <section className="widget">
+          <WidgetHeading eyebrow="Próximos 7 dias" title="Sua semana" />
+          <ul className="widget-list">
+            {weekSummary.map((d) => (
+              <li key={d.date}>
+                <a href={`/calendario?data=${d.date}`}>
+                  {dateLabel(d.date)}
+                  <b>
+                    {d.count} {d.count === 1 ? 'jogo' : 'jogos'}
+                    {d.hasLive ? ' · ao vivo' : ''}
+                  </b>
+                </a>
+              </li>
+            ))}
+          </ul>
+          {followedCount > 0 && (
+            <a className="text-link" href="/meus-times">
+              Ver os jogos dos seus {followedCount} {followedCount === 1 ? 'time seguido' : 'times seguidos'} →
+            </a>
+          )}
+        </section>
+      </aside>
+    </div>
   );
 }

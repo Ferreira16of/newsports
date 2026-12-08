@@ -1,40 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import DOMPurify from 'dompurify';
-import { ArrowRight, Check, ChevronLeft, Share2, Tag } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ArrowUp, Check, ChevronLeft, Copy, Share2, Tag } from 'lucide-react';
 import type { Article } from '../types';
 import { getArticle, getArticles, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
+import { ARTICLE_BODY_CSS, extractHeadings, renderBody } from '../lib/articleBody';
 import ArticleCover from '../components/ArticleCover';
 import EmptyState from '../components/EmptyState';
-import ReadingProgress from '../components/ReadingProgress';
-import { useDarkPage } from '../components/useDarkPage';
+import StickyActionBar from '../components/StickyActionBar';
 
 const SITE_TITLE = 'New Sports — Notícias, placares ao vivo e futebol em tempo real';
-
-/**
- * Estilo do corpo da matéria (HTML vindo do admin): serifa sobre escuro,
- * capitular no primeiro parágrafo e pull quote em azul — escopo local
- * `.ns-article-body`, sem tocar no CSS global.
- */
-const ARTICLE_BODY_CSS = `
-.ns-article-body { max-width: 680px; margin: 35px auto; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 20px; line-height: 1.65; color: #F7F8F8; }
-.ns-article-body p { margin: 0 0 22px; }
-.ns-article-body > p:first-of-type::first-letter { font-family: "Source Serif 4", Georgia, serif; font-size: 3.4em; float: left; line-height: 0.85; padding-right: 10px; padding-top: 6px; color: #7A73FF; font-weight: 700; }
-.ns-article-body h2 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; font-size: 26px; line-height: 1.15; text-transform: uppercase; margin: 32px 0 14px; color: #F7F8F8; }
-.ns-article-body h3 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-weight: 800; font-size: 21px; margin: 28px 0 12px; color: #F7F8F8; }
-.ns-article-body blockquote { border-left: 4px solid #635BFF; margin: 28px 0; padding: 16px 22px; background: #0D1738; font-style: italic; font-size: 23px; line-height: 1.5; color: #F7F8F8; }
-.ns-article-body ul, .ns-article-body ol { margin: 0 0 20px; padding-left: 22px; }
-.ns-article-body li { margin-bottom: 8px; }
-.ns-article-body a { color: #7A73FF; text-decoration: underline; }
-.ns-article-body a:hover { color: #9ECBFF; }
-.ns-article-body img { max-width: 100%; height: auto; border-radius: 8px; }
-.ns-article-body figure { margin: 0 0 22px; }
-.ns-article-body figcaption { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 12px; color: #8A8F98; margin-top: 8px; }
-@media (max-width: 720px) {
-  .ns-article-body { font-size: 18px; }
-  .ns-article-body blockquote { font-size: 20px; }
-}
-`;
 
 function setMeta(property: string, content: string, attr: 'property' | 'name' = 'property') {
   let el = document.querySelector(`meta[${attr}="${property}"]`) as HTMLMetaElement | null;
@@ -46,77 +20,44 @@ function setMeta(property: string, content: string, attr: 'property' | 'name' = 
   el.setAttribute('content', content);
 }
 
-/** Conteúdo pode ser HTML (editor rico) ou texto puro do backup antigo. */
-function renderBody(content: string): string {
-  if (!content) return '';
-  if (/<(p|h2|h3|blockquote|ul|ol|li|strong|em|a|br)[\s>]/.test(content)) {
-    return DOMPurify.sanitize(content, {
-      ALLOWED_TAGS: ['p', 'h2', 'h3', 'h4', 'blockquote', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'a', 'br', 'img', 'figure', 'figcaption'],
-      ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'target', 'rel'],
-    });
-  }
-  const paragraphs = content.split(/\n\s*\n/).filter(Boolean);
-  const html = paragraphs
-    .map((p) => {
-      const trimmed = p.trim();
-      if (trimmed.startsWith('### ')) return `<h3>${DOMPurify.sanitize(trimmed.slice(4))}</h3>`;
-      if (trimmed.startsWith('> ')) return `<blockquote>${DOMPurify.sanitize(trimmed.slice(2))}</blockquote>`;
-      if (trimmed.startsWith('- ')) {
-        const items = trimmed
-          .split('\n')
-          .map((li) => `<li>${DOMPurify.sanitize(li.replace(/^- /, ''))}</li>`)
-          .join('');
-        return `<ul>${items}</ul>`;
-      }
-      return `<p>${DOMPurify.sanitize(trimmed.replace(/\n/g, '<br />'))}</p>`;
-    })
-    .join('');
-  return html;
-}
-
-/** Cartão de matéria relacionada — só matérias reais da API. */
+/** Cartão compacto de matéria relacionada (tira horizontal). */
 function RelatedCard({ article }: { article: Article }) {
   const hasImage = Boolean(article.coverImage);
   return (
     <a
       href={`/noticias/${encodeURIComponent(article.slug)}`}
-      className="group block overflow-hidden rounded-lg border border-white/10 bg-[#0D1738] transition-all hover:-translate-y-0.5 hover:border-[#7A73FF]/60 hover:shadow-[0_10px_24px_rgba(0,0,0,0.35)]"
+      className="group related-card"
     >
-      <div className="h-[175px] overflow-hidden">
+      <span className="related-thumb" aria-hidden="true">
         {hasImage ? (
-          <img
-            loading="lazy"
-            src={article.coverImage}
-            alt=""
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.035]"
-          />
+          <img loading="lazy" src={article.coverImage} alt="" />
         ) : (
-          <ArticleCover article={article} />
+          <ArticleCover article={article} showTitle={false} />
         )}
-      </div>
-      <div className="p-4">
-        <small className="block text-[10px] font-bold uppercase tracking-[0.08em] text-[#9ECBFF]">
-          {article.category} · {formatDateTime(article.publishedAt)}
-        </small>
-        <h3 className="mb-2 mt-2 font-sans text-[19px] font-extrabold leading-snug text-[#F7F8F8] transition-colors group-hover:text-[#7A73FF]">
-          {article.title}
-        </h3>
-        <p className="m-0 line-clamp-2 text-[13px] leading-relaxed text-[#D0D6E0]">{article.subtitle}</p>
-        <span className="mt-4 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.06em] text-[#7A73FF]">
-          Ler matéria <ArrowRight size={13} />
-        </span>
-      </div>
+      </span>
+      <span className="related-copy">
+        <small>{article.category}</small>
+        <strong>{article.title}</strong>
+      </span>
     </a>
   );
 }
 
+/**
+ * Layout de leitura com trilhos (Medium escuro): mini-header fixo,
+ * byline em linha única, tags inline, capa 16/9, pull quote breakout,
+ * barra de ação fixa (mobile), trilho "Neste texto" + ticks de
+ * progresso e trilho de ações + relacionadas em lista (desktop).
+ */
 export default function ArticleDetailView({ slug }: { slug: string }) {
-  useDarkPage();
   const [article, setArticle] = useState<Article | null>(null);
   const [related, setRelated] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [activeHeading, setActiveHeading] = useState('');
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -129,7 +70,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
         setArticle(data);
         try {
           const rel = await getArticles({ category: data.category });
-          if (active) setRelated(rel.filter((a) => a.slug !== slug).slice(0, 3));
+          if (active) setRelated(rel.filter((a) => a.slug !== slug).slice(0, 6));
         } catch {
           /* relacionadas são opcionais */
         }
@@ -184,6 +125,37 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
   }, [article]);
 
   const bodyHtml = useMemo(() => (article ? renderBody(article.content) : ''), [article]);
+  const headings = useMemo(() => extractHeadings(bodyHtml), [bodyHtml]);
+
+  // Progresso de leitura (anel do mini-header + ticks do trilho).
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = document.documentElement;
+      const total = el.scrollHeight - el.clientHeight;
+      setProgress(total > 0 ? Math.min(100, Math.max(0, (el.scrollTop / total) * 100)) : 0);
+      if (bodyRef.current) {
+        const hs = Array.from(bodyRef.current.querySelectorAll('h2[id]')) as HTMLElement[];
+        let current = '';
+        for (const h of hs) {
+          if (h.getBoundingClientRect().top <= 160) current = h.id;
+        }
+        setActiveHeading(current);
+      }
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [bodyHtml]);
 
   const handleShare = async () => {
     if (!article) return;
@@ -194,13 +166,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
         /* usuário cancelou */
       }
     } else {
-      try {
-        await navigator.clipboard.writeText(window.location.href);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2500);
-      } catch {
-        /* clipboard indisponível */
-      }
+      void handleCopy();
     }
   };
 
@@ -252,142 +218,184 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
     .join('')
     .toUpperCase();
 
+  const R = 9;
+  const CIRC = 2 * Math.PI * R;
+
   return (
-    <article className="text-[#F7F8F8]">
+    <article className="article-layout">
       <style>{ARTICLE_BODY_CSS}</style>
-      <ReadingProgress />
 
-      <a
-        className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.04em] text-[#7A73FF] transition-colors hover:text-[#9ECBFF]"
-        href="/noticias"
-      >
-        <ChevronLeft size={15} /> Voltar às notícias
-      </a>
-
-      <header className="mx-auto mb-8 mt-5 max-w-[680px]">
-        <span className="block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9ECBFF]">
-          {article.category}
-        </span>
-        <h1 className="mb-3 mt-3 font-sans text-[clamp(34px,5vw,42px)] font-extrabold leading-[1.05] tracking-[-0.01em] text-white">
-          {article.title}
-        </h1>
-        <p className="font-serif text-[22px] leading-[1.4] text-[#D0D6E0]">{article.subtitle}</p>
-        <div className="mt-5 flex flex-wrap items-center gap-3 border-y border-white/10 py-4">
-          {article.author?.avatar ? (
-            <img
-              src={article.author.avatar}
-              alt={article.author.name}
-              className="h-11 w-11 rounded-full border border-white/15 object-cover"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
+      {/* Mini-header fixo: chevron + "Notícias" + título truncado + compartilhar + anel de progresso. */}
+      <div className="mini-header">
+        <a className="mini-header-back" href="/noticias" aria-label="Voltar para Notícias">
+          <ChevronLeft size={18} /> Notícias
+        </a>
+        <span className="mini-header-title">{article.title}</span>
+        <span className="mini-header-ring" aria-label={`Leitura: ${Math.round(progress)}%`}>
+          <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+            <circle cx="11" cy="11" r={R} fill="none" stroke="rgba(247,248,248,0.15)" strokeWidth="2.5" />
+            <circle
+              cx="11"
+              cy="11"
+              r={R}
+              fill="none"
+              stroke="#7A73FF"
+              strokeWidth="2.5"
+              strokeDasharray={`${CIRC} ${CIRC}`}
+              strokeDashoffset={CIRC * (1 - progress / 100)}
+              strokeLinecap="round"
+              transform="rotate(-90 11 11)"
             />
-          ) : (
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-[#635BFF] font-sans text-base font-black text-white">
-              {authorInitials}
-            </span>
-          )}
-          <div>
-            <div className="text-[13px] font-bold text-[#F7F8F8]">
-              Por {article.author?.name || 'Redação New Sports'}
-              {article.author?.role ? ` · ${article.author.role}` : ''}
-            </div>
-            <small className="text-[11px] text-[#8A8F98]">{formatDateTime(article.publishedAt)}</small>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            {article.readingTime ? (
-              <span className="text-[11px] text-[#8A8F98]">{article.readingTime} min de leitura</span>
-            ) : null}
-            <button
-              className="inline-flex items-center gap-2 border border-white/20 bg-transparent px-4 py-2.5 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
-              onClick={handleShare}
-              type="button"
-            >
-              {copied ? <Check size={14} /> : <Share2 size={14} />}
-              {copied ? 'Link copiado!' : 'Compartilhar'}
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {article.coverImage ? (
-        <img
-          className="block max-h-[560px] w-full rounded-lg object-cover"
-          src={article.coverImage}
-          alt={article.title}
-        />
-      ) : (
-        /* Sem imagem do admin, o cabeçalho tipográfico é a capa: categoria + monograma NS. */
-        <div className="mx-auto max-w-[680px]">
-          <ArticleCover article={article} className="min-h-[220px] rounded-lg" />
-        </div>
-      )}
-
-      {article.tags?.length > 0 && (
-        <div className="mx-auto mt-6 flex max-w-[680px] flex-wrap gap-2">
-          <Tag size={14} className="self-center text-[#8A8F98]" />
-          {article.tags.map((t) => (
-            <a
-              key={t}
-              className="border border-white/15 bg-[#0D1738] px-2.5 py-1.5 text-[10px] font-bold text-[#9ECBFF] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
-              href={`/noticias?search=${encodeURIComponent(t)}`}
-            >
-              #{t}
-            </a>
-          ))}
-        </div>
-      )}
-
-      <div className="ns-article-body" dangerouslySetInnerHTML={{ __html: bodyHtml }} />
-
-      {/* Barra de ações (Medium): compartilhar / copiar link — só ações reais */}
-      <div className="mx-auto flex max-w-[680px] flex-wrap items-center gap-3 border-y border-white/10 py-4">
-        <button
-          className="inline-flex items-center gap-2 bg-[#635BFF] px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-white transition-colors hover:bg-[#7A73FF]"
-          onClick={handleShare}
-          type="button"
-        >
-          <Share2 size={14} /> Compartilhar matéria
-        </button>
-        <button
-          className="inline-flex items-center gap-2 border border-white/20 bg-transparent px-4 py-3 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#F7F8F8] transition-colors hover:border-[#7A73FF] hover:text-[#7A73FF]"
-          onClick={handleCopy}
-          type="button"
-        >
-          {copied ? <Check size={14} /> : null}
-          {copied ? 'Link copiado!' : 'Copiar link'}
-        </button>
-        <span className="ml-auto text-[11px] text-[#8A8F98]">
-          {article.readingTime ? `${article.readingTime} min de leitura · ` : ''}
-          {formatDateTime(article.publishedAt)}
+          </svg>
         </span>
+        <button type="button" className="icon-button mini-header-share" onClick={handleShare} aria-label="Compartilhar matéria">
+          <Share2 size={15} />
+        </button>
       </div>
 
-      {related.length > 0 && (
-        <section className="mx-auto max-w-[1200px] pt-10">
-          <div className="mb-5 flex items-end justify-between gap-4 border-b-2 border-[#635BFF] pb-3">
-            <div>
-              <span className="block text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#9ECBFF]">
-                Continue lendo
-              </span>
-              <h2 className="mb-0 mt-1 font-sans text-[30px] font-extrabold uppercase leading-none text-[#F7F8F8]">
-                Matérias relacionadas
-              </h2>
+      {/* Trilho esquerdo (desktop): "Neste texto" + ticks de progresso. */}
+      <aside className="article-rail-left" aria-label="Neste texto">
+        <span className="article-rail-label">Neste texto</span>
+        {headings.length === 0 ? (
+          <p className="article-rail-empty">Sem seções neste texto.</p>
+        ) : (
+          <ul className="article-toc">
+            {headings.map((h) => (
+              <li key={h.id} className={activeHeading === h.id ? 'active' : ''}>
+                <a href={`#${h.id}`} onClick={(e) => {
+                  e.preventDefault();
+                  document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}>
+                  <i aria-hidden="true" />
+                  {h.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )}
+        <span className="article-rail-cat">{article.category}</span>
+      </aside>
+
+      {/* Coluna de leitura. */}
+      <div className="article-column">
+        <header className="article-head">
+          <span className="article-kicker">{article.category}</span>
+          <h1>{article.title}</h1>
+          {article.subtitle && <p className="article-subtitle">{article.subtitle}</p>}
+          {/* Byline em linha única + tags inline. */}
+          <div className="byline-line">
+            {article.author?.avatar ? (
+              <img
+                src={article.author.avatar}
+                alt={article.author.name}
+                className="byline-avatar"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <span className="byline-avatar-fallback">{authorInitials}</span>
+            )}
+            <span className="byline-text">
+              Por <b>{article.author?.name || 'Redação New Sports'}</b>
+              {article.author?.role ? ` · ${article.author.role}` : ''}
+              {' · '}
+              {formatDateTime(article.publishedAt)}
+              {article.readingTime ? ` · ${article.readingTime} min de leitura` : ''}
+            </span>
+          </div>
+          {article.tags?.length > 0 && (
+            <div className="tag-row article-tags">
+              <Tag size={14} className="self-center text-[#8A8F98]" />
+              {article.tags.map((t) => (
+                <a
+                  key={t}
+                  className="tag-chip"
+                  href={`/noticias?search=${encodeURIComponent(t)}`}
+                >
+                  #{t}
+                </a>
+              ))}
             </div>
-            <a
-              className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.04em] text-[#7A73FF] transition-colors hover:text-[#9ECBFF]"
-              href="/noticias"
-            >
-              Ver todas
+          )}
+        </header>
+
+        {/* Capa 16/9 fixa. */}
+        {article.coverImage ? (
+          <img className="article-cover-img" src={article.coverImage} alt={article.title} />
+        ) : (
+          <div className="article-cover-typo">
+            <ArticleCover article={article} />
+          </div>
+        )}
+
+        <div className="ns-article-body" ref={bodyRef} dangerouslySetInnerHTML={{ __html: bodyHtml }} />
+      </div>
+
+      {/* Trilho direito (desktop): ações + relacionadas em lista. */}
+      <aside className="article-rail-right" aria-label="Ações e relacionadas">
+        <div className="article-rail-actions">
+          <button type="button" onClick={handleShare} aria-label="Compartilhar">
+            <Share2 size={16} />
+            <span>Compartilhar</span>
+          </button>
+          <button type="button" onClick={handleCopy} aria-label="Copiar link">
+            {copied ? <Check size={16} /> : <Copy size={16} />}
+            <span>{copied ? 'Copiado!' : 'Copiar link'}</span>
+          </button>
+          {article.readingTime ? <span className="article-rail-reading">{article.readingTime} min de leitura</span> : null}
+        </div>
+        {related.length > 0 && (
+          <div className="article-rail-related">
+            <span className="article-rail-label">Relacionadas</span>
+            <ul>
+              {related.slice(0, 4).map((a) => (
+                <li key={a.id}>
+                  <a href={`/noticias/${encodeURIComponent(a.slug)}`}>
+                    <small>{a.category}</small>
+                    <strong>{a.title}</strong>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </aside>
+
+      {/* "Continue lendo" como tira horizontal rolável (mobile). */}
+      {related.length > 0 && (
+        <section className="related-strip-section" aria-label="Continue lendo">
+          <div className="related-strip-head">
+            <h2>Continue lendo</h2>
+            <a className="text-link" href="/noticias">
+              Ver todas <ArrowRight size={13} />
             </a>
           </div>
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="related-strip">
             {related.map((a) => (
               <RelatedCard key={a.id} article={a} />
             ))}
           </div>
         </section>
       )}
+
+      {/* Barra de ação fixa (mobile): Compartilhar + Copiar + Topo. */}
+      <StickyActionBar>
+        <button className="sticky-action-primary" onClick={handleShare} type="button">
+          <Share2 size={15} /> Compartilhar
+        </button>
+        <button className="sticky-action-ghost" onClick={handleCopy} type="button">
+          {copied ? <Check size={15} /> : <Copy size={15} />}
+          {copied ? 'Copiado!' : 'Copiar link'}
+        </button>
+        <button
+          className="sticky-action-ghost"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          type="button"
+        >
+          <ArrowUp size={15} /> Topo
+        </button>
+      </StickyActionBar>
     </article>
   );
 }

@@ -345,3 +345,286 @@ priorizada em
   widgets (Sentry/Amplitude), lista editorial (Feedly/Medium).
   Nenhuma referência esportiva foi inventada.
 
+## 7. Rodada 3 — redesign TOTAL: mudança de estrutura (2026-12-08)
+
+As rodadas 1–2 trocaram a pele (cores, fontes, fundo) mantendo o mesmo
+esqueleto: masthead de jornal → hero de matéria → painel de placar →
+grade de cartões → notas → calendário → rodapé. Esta rodada troca o
+ESQUELETO: o site deixa de ser um jornal e passa a ser um **app de
+placares e notícias**. Paleta e tokens NÃO mudam (ver §6.1); o que muda
+é a ordem das seções, o desenho dos componentes e a navegação — por
+rota, em `~/workspace/goals/new-sports-no-ar/files/redesign-total-especificacao.md`.
+
+### 7.1 O que foi explorado nesta rodada
+
+- **`search_screens`: 21 buscas** focadas em padrões estruturais (nº de
+  resultados entre parênteses): bottom navigation mobile app (1286),
+  mobile app tab bar (1517), live scores app (135), match center live
+  (52), live blog feed (44), news feed mobile app (215), standings
+  table league (1370), home dashboard widgets grid (1291), calendar
+  schedule day view (474), article reading page (237), duolingo mobile
+  app (74), product hunt mobile (134), settings preferences page
+  (2140), content editor three columns (658), activity feed panel
+  (234), mobile home feed (201), sidebar rail navigation (2344),
+  onboarding checklist setup (956), iphone app bottom tabs (731),
+  mobile navigation bar (913), ios app home screen (596). A busca por
+  palavra continua ruidosa — "sports app" e "match center" devolvem
+  SaaS sem relação. Os achados vieram de "home dashboard widgets
+  grid", "calendar schedule day view", "activity feed panel" e
+  "settings preferences page".
+- **`list_tags`**: vocabulário usado para filtrar (patterns
+  `home-dashboard`, `list-view`, `blog-content`, `setup-checklist`;
+  components `sidebar-nav`, `tabs`, `side-panel`, `toolbar`).
+- **11 telas inspecionadas em imagem 1x de verdade** (não só notas de
+  texto); 1 extra usada só pelas notas (Todoist).
+- **`build_recipe`** com 6 telas (Plane home, Plane get-started,
+  Eventbrite home, Craft calendar, Medium article dark, Shortcut
+  activity), com a direção escuro-único/azul/sem-verde e a tese
+  estrutural registrada no brief. Arquivos:
+  `~/workspace/newsports/screenrove-build-recipe-3.json` (retorno
+  completo) e `~/workspace/newsports/screenrove-build-recipe-brief-3.md`
+  (texto do brief). Motions medidas no brief: sidebar colapsável
+  (`beautifului-sidebar-nav`, 280ms), checklist (`interior-task-steps`),
+  busca (`beautifului-search`, 200ms), abas (`interior-tabs`, 467ms).
+- Documentação completa da especificação em
+  `~/workspace/goals/new-sports-no-ar/files/redesign-total-especificacao.md`.
+
+### 7.2 As 11 referências novas — o que cada uma ensina em termos de ESTRUTURA
+
+Os produtos podem ter mudado desde a data de captura. As telas são
+referência de layout, ordem e comportamento — não foi copiado marca,
+logo, texto ou cor proprietária de ninguém.
+
+### 1. Plane — Home
+- **ID:** `plane-product-home` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/plane/product/plane-product-home
+- **O que a imagem mostra:** rail de ícones à esquerda (Work, Wiki, AI,
+  Settings) + sidebar de 249px (Work: New work item, Home, Drafts, Your
+  work, Stickies; Workspace; Projects) + conteúdo central com saudação
+  ("Good afternoon, …" + data/hora), seções de widgets ("Ask Plane AI"
+  em cartão largo, "Quicklinks" em 3 cartões, "Recents" como lista com
+  tempo relativo, "Your stickies") e "Manage widgets" no canto superior
+  direito.
+- **O que ensina em ESTRUTURA:** home como dashboard de widgets —
+  saudação compacta, seções empilhadas com ritmos diferentes, lista de
+  recentes com tempo relativo, controle de widgets no topo.
+- **Aplicação no NS →** Home (`/`): saudação compacta no lugar da
+  `edition-line`; conteúdo em seções de widgets (hub ao vivo, círculos,
+  feed, próximos jogos); rail direito de widgets no desktop.
+
+### 2. Plane — Get started home
+- **ID:** `plane-get-started` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/plane/flows#plane-get-started
+- **O que a imagem mostra:** o mesmo shell (rail 60px + sidebar 249px +
+  top bar com busca central), saudação de boas-vindas, cartão de trial
+  com chip e dois CTAs, e abaixo um cartão "Get started" com checklist
+  de passos com checkbox (Create a project, Create a work item, Invite
+  team members, …). Na sidebar, um cartão "Download Plane for mobile".
+- **O que ensina em ESTRUTURA:** o shell de app em si (rail + sidebar +
+  top bar com busca) e o checklist de primeiros passos como cartão com
+  linhas de checkbox.
+- **Aplicação no NS →** Shell global (`App.tsx`): rail + sidebar
+  colapsável no desktop, top bar com busca; checklist "Comece por aqui"
+  em `/meus-times` quando vazio.
+
+### 3. Eventbrite — Home feed
+- **ID:** `eventbrite-product-home` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/eventbrite/product/eventbrite-product-home
+- **O que a imagem mostra:** busca em pill no topo com ações de ícone à
+  direita (Create, Updates, Likes, Tickets, avatar), banner hero,
+  fileira de 8 ícones circulares (Music, Nightlife, Performing &
+  Visual Arts, Holidays, Dating, Hobbies, Business, Food & Drink),
+  linha "Browsing events in London" e abas All / For you / Today /
+  This weekend, depois o título de seção "Recommendations for you".
+- **O que ensina em ESTRUTURA:** categorias como fileira de círculos
+  rolável + abas de contexto (Todos / Para você / Hoje / Este fim de
+  semana) como filtro principal, antes de qualquer lista.
+- **Aplicação no NS →** Home e `/noticias`: fileira de círculos de
+  competição/categoria + abas de tempo; a busca em pill vira a
+  `SearchPalette`.
+
+### 4. Craft — Calendar
+- **ID:** `craft-product-calendar` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/craft/product/craft-product-calendar
+- **O que a imagem mostra:** calendário como **lista vertical de dias**:
+  link "Show Previous Days" no topo, depois uma fileira por dia — tile
+  de data à esquerda ("Oct 21 / Today / Wednesday", com tint azul no
+  dia atual) + os itens do dia dentro da fileira; dias vazios aparecem
+  como fileiras só com o tile (Oct 22 "Tomorrow" em diante), e dias
+  distantes se agrupam (Oct 28–31).
+- **O que ensina em ESTRUTURA:** calendário não precisa ser grade de
+  mês — uma lista de dias com tile de data escala do mobile ao desktop
+  e mostra dias vazios sem buraco visual.
+- **Aplicação no NS →** `/calendario`: lista vertical de dias com tile
+  de data + jogos como linhas densas; dias vazios colapsados;
+  "Mostrar dias anteriores" / "Carregar mais dias".
+
+### 5. Medium — Story page (dark mode)
+- **ID:** `medium-product-article-dark` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/medium/product/medium-product-article-dark
+- **O que a imagem mostra:** a mesma matéria em modo escuro: canvas
+  `#171717`, corpo em Source Serif 20/32px, nav lateral esquerda
+  (Home, Library, Profile, Stories, Stats, Following), top bar com
+  busca em pill, destaque de trecho com wash escuro e contagem de
+  respostas na margem direita, ticks de progresso de leitura na borda
+  direita, link em negrito sublinhado e quebra de seção com três
+  pontos.
+- **O que ensina em ESTRUTURA:** matéria com trilhos — nav à esquerda,
+  coluna de leitura centrada, margem direita para contagem/interação e
+  ticks de progresso na borda (não barra no topo).
+- **Aplicação no NS →** `/noticias/:slug`: trilho "Neste texto" +
+  ticks de progresso (desktop), mini-header fixo, ações em trilho
+  vertical, pull quote como breakout de largura total.
+
+### 6. Shortcut — My Activity Feed
+- **ID:** `shortcut-activity-panel` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/shortcut/flows#shortcut-activity-panel
+- **O que a imagem mostra:** um painel de 550px à direita sobre o
+  quadro: título "My Activity Feed" com ? e ×, abas All Activity /
+  Comments / Mentions + engrenagem, agrupador "Today" e linhas de
+  avatar + frase (objeto em negrito) + hora à direita; comentários
+  aparecem como citação dentro de caixa com borda.
+- **O que ensina em ESTRUTURA:** atividade como painel lateral com
+  abas por tipo, agrupador de data e linhas avatar + frase + hora.
+- **Aplicação no NS →** `/meus-times` (aba Atividade): timeline de
+  notificações com abas Gols/Início/Notícias e agrupador "Hoje";
+  `/notas` e o feed da home usam o mesmo padrão de linha (avatar ou
+  selo + frase + tempo).
+
+### 7. Hygraph — New entry filled in
+- **ID:** `hygraph-entry-filled` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/hygraph/flows#hygraph-entry-filled
+- **O que a imagem mostra:** editor em **três colunas**: nav do app à
+  esquerda (Overview, Schema, Content, Assets, AI Hub, API Playground),
+  trilho de campos no meio-esquerda (Title, Slug, Body, Summary,
+  Reading time, Published on, Featured — o ativo marcado), formulário
+  central com campos rotulados e selos (Required, Unique, Title) e
+  toolbar rica no Body, e trilho INFO/COMMENTS à direita (ENTRY
+  INFORMATION, STAGES, LOCALIZATIONS, VERSIONS, AGENTS, VARIANTS).
+  Topo com botões "Save" e "Save & publish".
+- **O que ensina em ESTRUTURA:** editor não é um form de coluna única —
+  é navegação de campos + formulário + trilho de metadados, com a ação
+  principal fixa no topo.
+- **Aplicação no NS →** `/admin`: editor em 3 colunas (trilho de
+  campos + form + trilho INFO com status/slug/contagem), top bar com
+  Publicar fixo, pré-visualização no layout real da matéria.
+
+### 8. Fibery — Settings preferences
+- **ID:** `fibery-settings-preferences` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/fibery/flows#fibery-settings-preferences
+- **O que a imagem mostra:** as configurações **substituem a sidebar do
+  app pela própria navegação** (voltar + "Settings"; grupos Personal,
+  Workspace, Features, Data, Subscription, API) e o conteúdo fica num
+  cartão central com títulos de seção (Regional Format, Appearance) e
+  cada ajuste como título + descrição à esquerda e controle à direita
+  (select, dias da semana como círculos, cartões de tema).
+- **O que ensina em ESTRUTURA:** página de configurações tem nav
+  própria e ajustes como linhas título + descrição + controle — não
+  painéis empilhados de checkboxes.
+- **Aplicação no NS →** `/meus-times`: nav própria (Times/Alertas/
+  Atividade) no desktop, abas no mobile; preferências como linhas de
+  ajuste com switch à direita.
+
+### 9. monday.com — Board, main table
+- **ID:** `monday-product-board` · **Captura:** 2026-10-21 ·
+  **URL:** https://screenrove.com/monday/product/monday-product-board
+- **O que a imagem mostra:** rail de ícones + sidebar de workspace,
+  abas Main table / Kanban, toolbar (New task, Search, Person, Filter,
+  Sort, Hide, Group by) e **grupos com borda lateral colorida**
+  (To-Do azul, Completed verde), cada grupo com seu próprio cabeçalho
+  de tabela e linhas, células de status como chips de cor cheia,
+  **linha de resumo por grupo** (barra colorida + pill de datas) e
+  botão "+ Add new group" no fim.
+- **O que ensina em ESTRUTURA:** agrupar por blocos com identidade
+  própria (cor lateral + cabeçalho + resumo) em vez de uma lista única
+  ou de seções soltas.
+- **Aplicação no NS →** `/ao-vivo` (grupos por competição colapsáveis
+  com borda lateral), `/calendario` (agrupamento dentro do dia) e
+  `/admin` Gerenciar (tabela com grupos Matérias/Notas).
+
+### 10. Flask — Activity
+- **ID:** `flask-product-activity` · **Captura:** 2026-10-24 ·
+  **URL:** https://screenrove.com/flask/product/flask-product-activity
+- **O que a imagem mostra:** timeline **escura** com **trilho de tempo
+  relativo à esquerda** ("3m ago", "10m ago", "13m ago"), cabeçalhos de
+  grupo colapsáveis ("Screenrove left 2 Feedback on …") e, abaixo de
+  cada grupo, cartões de evento em grade (avatar + tempo + texto +
+  seta de expandir); grupos de assets mostram miniaturas.
+- **O que ensina em ESTRUTURA:** feed cronológico com trilho de tempo
+  e grupos colapsáveis — o tempo é o organizador visual, não o
+  cabeçalho da página.
+- **Aplicação no NS →** `/notas` (live blog com trilho de tempo e
+  agrupadores "Agora"/"Há 1 hora") e o feed único da home e de
+  `/noticias` (agrupadores de data + trilho).
+
+### 11. Eventbrite — Draft event preview (mobile)
+- **ID:** `eventbrite-preview-mobile` · **Captura:** 2026-10-22 ·
+  **URL:** https://screenrove.com/eventbrite/flows#eventbrite-preview-mobile
+- **O que a imagem mostra:** a prévia encolhe para uma **coluna de
+  largura de telefone**: header compacto (logo + ícones de busca,
+  coração, ingresso, pessoa), faixa azul, ações de compartilhar/
+  favoritar, título, linhas de meta com ícones (local, data/hora),
+  seções "Overview" e "Good to know" com cartão "Highlights" e, no
+  rodapé, uma **barra fixa** (preço/data à esquerda + botão "Reserve a
+  spot" à direita).
+- **O que ensina em ESTRUTURA:** no mobile, a ação principal vive numa
+  barra fixa no rodapé, e o conteúdo é uma coluna única de seções
+  curtas com metas em linhas de ícone.
+- **Aplicação no NS →** Mobile em geral: `StickyActionBar` no match
+  center (Acompanhar + Refresh) e na matéria (Compartilhar + Copiar +
+  Topo); `BottomTabBar` como navegação fixa.
+
+### Extra (só notas, sem imagem inspecionada)
+- **Todoist — Finish your setup** (`todoist-setup-checklist`,
+  2026-10-02,
+  https://screenrove.com/todoist/flows#todoist-setup-checklist):
+  cartão "Finish your setup" fixado no topo da sidebar (0/3 completo)
+  + popover de passos. Ensina o checklist de primeiros passos
+  (`ChecklistCard` em `/meus-times`).
+
+### 7.3 Direção para implementação (resumo)
+
+Shell de app (rail 64px + sidebar 240px colapsável no desktop; barra
+inferior com 5 abas + top bar compacta em 390px; busca como paleta
+⌘K). Home começa pelo hub de placares (`LiveHub` com segmentos Ao
+vivo/Hoje/Amanhã e linhas expansíveis) e continua num feed único
+cronológico com trilho de tempo; sem hero de matéria, sem lista
+numerada, sem grade. Ao Vivo vira console com linhas expansíveis e
+grupos colapsáveis. Match center vira dashboard com placar colapsável,
+timeline de eventos, donut de estatísticas e barra de ação fixa.
+Notícias vira feed denso com agrupadores de data e lead dentro do
+fluxo. Matéria vira leitura com trilhos (sumário + ticks + ações).
+Calendário vira lista vertical de dias com tile de data. Notas viram
+live blog com trilho de tempo e pílula de novas notas. Meus times vira
+página de configurações com nav própria, checklist e lista com switch.
+Admin vira editor em 3 colunas com trilho INFO e Gerenciar como
+tabela. Inventário completo de componentes criados/alterados/removidos
+na especificação (§11). Motions do brief 3: sidebar colapsável,
+checklist, busca, abas.
+
+### 7.4 O que NÃO foi encontrado (e como contornar)
+
+- **Nenhuma barra inferior (tab bar) de app mobile no catálogo.**
+  Três buscas ("bottom navigation mobile app" 1286, "mobile app tab
+  bar" 1517, "iphone app bottom tabs" 731) só devolveram dashboards
+  SaaS; "duolingo mobile app" (74) e "product hunt mobile" (134) não
+  trouxeram nenhuma tela de app com tab bar — o catálogo não tem telas
+  de apps iOS/Android com navegação inferior capturadas. A
+  `BottomTabBar` é uma transposição: o rail de ícones do Plane
+  (vertical) virado para a base + a barra de ação fixa do Eventbrite
+  mobile + as abas do Eventbrite home. Nenhuma tela de tab bar foi
+  inventada como referência.
+- **Nenhum produto esportivo no catálogo** (confirmado de novo; ver
+  §6.5). Os padrões de placar, minuto, eventos, escalação e
+  classificação continuam desenhados a partir do modelo de dados do NS.
+- **Nenhuma home de jornal e nenhum app de notícias** — "news feed
+  mobile app" (215) devolve painéis de notificação e atividade; o mais
+  próximo de feed editorial continua sendo Feedly/Medium (§6).
+- **Contorno:** os padrões esportivos vestem os padrões genéricos
+  medidos aqui: hub de placares (Plane + Eventbrite), timeline de
+  eventos (Flask + Shortcut), lista de dias (Craft), editor (Hygraph),
+  configurações (Fibery), grupos (monday.com), barra de ação fixa
+  (Eventbrite mobile). Nenhuma referência esportiva foi inventada — e
+  nenhuma marca, logo, texto ou cor proprietária das referências foi
+  copiada; só layout, ordem e comportamento.
+

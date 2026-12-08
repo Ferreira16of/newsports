@@ -1,7 +1,6 @@
-import { ArrowRight, Inbox, Trophy } from 'lucide-react';
+import { Inbox } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import type { Article, Match } from '../types';
-import { formatDateShort, formatDateTime, isLive, score, statusLabel } from '../lib/format';
+import type { Article } from '../types';
 
 export function TeamLogo({ name, logo, size = 26 }: { name: string; logo?: string; size?: number }) {
   if (logo) {
@@ -85,117 +84,6 @@ export function TypoCover({ article, showTitle = true }: { article: Article; sho
   );
 }
 
-export function MatchCard({ match }: { match: Match }) {
-  const live = isLive(match);
-  return (
-    <a className="match-row" href={`/jogo/${encodeURIComponent(String(match.id))}`}>
-      <span className="match-league">
-        <Trophy size={13} />
-        <span className="league-name">{match.tournament?.name || 'Futebol'}</span>
-        <b className={`match-status ${live ? 'live-status' : ''}`}>{statusLabel(match)}</b>
-      </span>
-      <span className="match-score">
-        <span className="match-team">
-          <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} />
-          <b>{match.homeTeam?.name}</b>
-        </span>
-        <strong>{score(match)}</strong>
-        <span className="match-team away">
-          <b>{match.awayTeam?.name}</b>
-          <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} />
-        </span>
-      </span>
-      <span className="match-foot">
-        <span>{formatDateTime(match.startTimestamp)}</span>
-        <span>
-          Detalhes <ArrowRight size={12} />
-        </span>
-      </span>
-    </a>
-  );
-}
-
-/** Linha densa do feed ao vivo: minuto em destaque, nomes completos, placar grande. */
-export function LiveMatchRow({ match }: { match: Match }) {
-  const live = isLive(match);
-  return (
-    <a className="live-row" href={`/jogo/${encodeURIComponent(String(match.id))}`}>
-      <span className={`live-minute ${live ? '' : 'not-live'}`}>
-        {live && <i aria-hidden="true" />}
-        {statusLabel(match)}
-      </span>
-      <span className="live-team">
-        <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} size={24} />
-        <b>{match.homeTeam?.name}</b>
-      </span>
-      <strong className="live-score">{score(match)}</strong>
-      <span className="live-team away">
-        <b>{match.awayTeam?.name}</b>
-        <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} size={24} />
-      </span>
-      <span className="live-meta">
-        {match.round ? <b>{match.round}</b> : null}
-        {formatDateShort(match.startTimestamp)}
-      </span>
-    </a>
-  );
-}
-
-export function ArticleCard({ article, wide = false }: { article: Article; wide?: boolean }) {
-  const hasImage = Boolean(article.coverImage);
-  return (
-    <a className={`article-card ${wide ? 'wide' : ''}`} href={`/noticias/${encodeURIComponent(article.slug)}`}>
-      <div className="article-image">
-        {hasImage ? (
-          <img loading="lazy" src={article.coverImage} alt="" />
-        ) : (
-          <TypoCover article={article} />
-        )}
-        {hasImage && <span className="category-tag">{article.category}</span>}
-      </div>
-      <div className="article-copy">
-        <small>
-          {article.category} · {formatDateTime(article.publishedAt)}
-        </small>
-        <h3>{article.title}</h3>
-        <p>{article.subtitle}</p>
-        <span className="read-more">
-          Ler matéria <ArrowRight size={13} />
-        </span>
-      </div>
-    </a>
-  );
-}
-
-/**
- * Linha de feed estilo Medium (lista de notícias): meta, título 24px em
- * negrito, subtítulo cinza, metadados e miniatura à direita, hairline entre
- * as linhas. Usada na lista de notícias; a home usa cartões variados.
- */
-export function ArticleRow({ article }: { article: Article }) {
-  const hasImage = Boolean(article.coverImage);
-  return (
-    <a className="article-row" href={`/noticias/${encodeURIComponent(article.slug)}`}>
-      <div>
-        <small>
-          {article.category} · {formatDateTime(article.publishedAt)}
-        </small>
-        <h3>{article.title}</h3>
-        <p>{article.subtitle}</p>
-        <span className="article-row-meta">
-          {article.readingTime ? <span>{article.readingTime} min de leitura</span> : null}
-          <span>
-            Ler matéria <ArrowRight size={12} style={{ verticalAlign: -1 }} />
-          </span>
-        </span>
-      </div>
-      <span className="article-row-thumb" aria-hidden="true">
-        {hasImage ? <img loading="lazy" src={article.coverImage} alt="" /> : <TypoCover article={article} showTitle={false} />}
-      </span>
-    </a>
-  );
-}
-
 /**
  * Estado vazio / indisponível (padrão Linear): explicação curta + ação útil.
  * `children` é sempre string — nunca renderiza objeto cru.
@@ -222,28 +110,3 @@ export function SkeletonRow() {
   return <div className="skeleton" style={{ height: 62 }} aria-hidden="true" />;
 }
 
-export function SectionHeading({
-  eyebrow,
-  title,
-  linkHref,
-  linkLabel,
-}: {
-  eyebrow: string;
-  title: React.ReactNode;
-  linkHref?: string;
-  linkLabel?: string;
-}) {
-  return (
-    <div className="section-heading">
-      <div>
-        <span className="eyebrow">{eyebrow}</span>
-        <h2>{title}</h2>
-      </div>
-      {linkHref && linkLabel && (
-        <a className="text-link" href={linkHref}>
-          {linkLabel} <ArrowRight size={14} />
-        </a>
-      )}
-    </div>
-  );
-}

@@ -1,14 +1,15 @@
-// New Sports — testes da partição da home e do formato curto de data.
-// Cobre o defeito da home vazia ("Ainda não há notícias publicadas" com
-// matéria no ar) e da data truncada no feed ao vivo ("8 de dez. de 2026...").
-// Usa só dados de teste locais; nada toca o Supabase de produção.
+// New Sports — testes do feed único da home (buildHomeFeed) e do
+// formato curto de data. Redesign total 2026-12-08: partitionHomeArticles
+// morreu; matérias e notas viram um feed cronológico único com
+// agrupadores de data. Usa só dados de teste locais; nada toca o
+// Supabase de produção.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { partitionHomeArticles } from '../src/lib/home.js';
+import { buildHomeFeed, groupNotesByRecency } from '../src/lib/home.js';
 import { formatDateShort } from '../src/lib/format.js';
-import type { Article } from '../src/types.js';
+import type { Article, QuickNote } from '../src/types.js';
 
-function article(id: string, featured = false): Article {
+function article(id: string, publishedAt: string, featured = false): Article {
   return {
     id,
     slug: `materia-${id}`,
@@ -19,51 +20,75 @@ function article(id: string, featured = false): Article {
     author: { name: 'Redação', role: 'NS', avatar: '' },
     category: 'Geral',
     tags: [],
-    publishedAt: '2026-12-08T11:28:00.000Z',
+    publishedAt,
     featured,
   };
 }
 
-describe('partitionHomeArticles — cada matéria aparece no máximo uma vez', () => {
-  it('sem matérias: tudo vazio', () => {
-    assert.deepEqual(partitionHomeArticles([]), { hero: undefined, numbered: [], latest: [] });
+function note(id: string, publishedAt: string, category: QuickNote['category'] = 'BASTIDORES'): QuickNote {
+  return {
+    id,
+    text: `Nota ${id}`,
+    category,
+    authorName: 'Plantão',
+    publishedAt,
+  };
+}
+
+describe('buildHomeFeed — feed único cronológico (matérias + notas)', () => {
+  it('sem conteúdo: nenhum grupo', () => {
+    assert.deepEqual(buildHomeFeed([], []), []);
   });
 
-  it('1 matéria: só o hero; grade vazia (a seção some, não repete nem mente)', () => {
-    const [a] = [article('1')];
-    const { hero, numbered, latest } = partitionHomeArticles([a]);
-    assert.equal(hero?.id, '1');
-    assert.deepEqual(numbered, []);
-    assert.deepEqual(latest, []);
+  it('ordena por data desc e agrupa por dia ("Hoje")', () => {
+    const now = new Date().toISOString();
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const groups = buildHomeFeed([article('1', hourAgo), article('2', now)], [note('1', now)]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].label, 'Hoje');
+    assert.equal(groups[0].items.length, 3);
+    // A mais recente primeiro.
+    assert.equal(groups[0].items[0].publishedAt, now);
   });
 
-  it('3 matérias: lista numerada com 2 e grade vazia', () => {
-    const list = [article('1'), article('2'), article('3')];
-    const { hero, numbered, latest } = partitionHomeArticles(list);
-    assert.equal(hero?.id, '1');
-    assert.deepEqual(numbered.map((x) => x.id), ['2', '3']);
-    assert.deepEqual(latest, []);
+  it('separa "Hoje" de "Ontem"', () => {
+    const now = new Date().toISOString();
+    const yesterday = new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString();
+    const groups = buildHomeFeed([article('1', now)], [note('1', yesterday)]);
+    assert.deepEqual(
+      groups.map((g) => g.label),
+      ['Hoje', 'Ontem'],
+    );
   });
 
-  it('6 matérias: numerados 4, grade com o restante (1)', () => {
-    const list = Array.from({ length: 6 }, (_, i) => article(String(i + 1)));
-    const { numbered, latest } = partitionHomeArticles(list);
-    assert.deepEqual(numbered.map((x) => x.id), ['2', '3', '4', '5']);
-    assert.deepEqual(latest.map((x) => x.id), ['6']);
+  it('respeita o limite de itens', () => {
+    const list = Array.from({ length: 15 }, (_, i) =>
+      article(String(i + 1), new Date(Date.now() - i * 60 * 1000).toISOString()),
+    );
+    const groups = buildHomeFeed(list, [], 12);
+    const total = groups.reduce((n, g) => n + g.items.length, 0);
+    assert.equal(total, 12);
   });
 
-  it('12 matérias: numerados 4, grade com 6 (sem repetir os numerados)', () => {
-    const list = Array.from({ length: 12 }, (_, i) => article(String(i + 1)));
-    const { numbered, latest } = partitionHomeArticles(list);
-    assert.deepEqual(numbered.map((x) => x.id), ['2', '3', '4', '5']);
-    assert.deepEqual(latest.map((x) => x.id), ['6', '7', '8', '9', '10', '11']);
+  it('cada item aparece no máximo uma vez', () => {
+    const now = new Date().toISOString();
+    const groups = buildHomeFeed([article('1', now)], [note('1', now)]);
+    const ids = groups.flatMap((g) => g.items.map((i) => i.id));
+    assert.equal(new Set(ids).size, ids.length);
+  });
+});
+
+describe('groupNotesByRecency — agrupadores do live blog', () => {
+  it('nota de agora vai para "Agora"', () => {
+    const groups = groupNotesByRecency([note('1', new Date().toISOString())]);
+    assert.equal(groups[0].label, 'Agora');
   });
 
-  it('matéria marcada como destaque vira hero mesmo sem ser a primeira', () => {
-    const list = [article('1'), article('2', true), article('3')];
-    const { hero, numbered } = partitionHomeArticles(list);
-    assert.equal(hero?.id, '2');
-    assert.deepEqual(numbered.map((x) => x.id), ['1', '3']);
+  it('nota de ontem vai para "Ontem"', () => {
+    const groups = groupNotesByRecency([
+      note('1', new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString()),
+    ]);
+    assert.equal(groups[0].label, 'Ontem');
   });
 });
 

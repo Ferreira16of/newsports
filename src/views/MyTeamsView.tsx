@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellOff, Check, Heart, Plus, Search } from 'lucide-react';
+import { Bell, BellOff, Plus, Search } from 'lucide-react';
 import type { Match, UserNotificationPreferences } from '../types';
 import { followPushTeam, getCalendar, getLiveMatches } from '../lib/api';
 import { todayStr } from '../lib/format';
+import { PUSH_PREFS_KEY } from '../lib/push';
 import {
   DEFAULT_PREFS,
   disablePush,
@@ -16,8 +17,13 @@ import {
   savePrefs,
   syncPushPrefs,
 } from '../lib/push';
-import { Empty, MatchCard, SkeletonCard, TeamLogo } from '../components/ui';
+import { Empty, SkeletonRow } from '../components/ui';
+import ChecklistCard, { type ChecklistStep } from '../components/ChecklistCard';
 import NotificationsPanel from '../components/NotificationsPanel';
+import ScoreRow from '../components/ScoreRow';
+import SettingsNav, { type SettingsSection } from '../components/SettingsNav';
+import TeamFollowRow from '../components/TeamFollowRow';
+import WidgetHeading from '../components/WidgetHeading';
 
 const POPULAR_CLUBS: Array<{ name: string; state: string; logo: string }> = [
   { name: 'Palmeiras', state: 'SP', logo: 'https://api.sofascore.app/api/v1/team/1963/image' },
@@ -54,16 +60,42 @@ const PREF_ITEMS: Array<{
   { key: 'quickNotes', title: 'Notas rápidas', desc: 'Flashes do plantão esportivo' },
 ];
 
+/**
+ * Página de configurações (Fibery + Plane/Todoist): nav própria
+ * (desktop) / abas (mobile), checklist de primeiros passos, "Hoje" no
+ * topo com linhas densas, lista de times com switch, linhas de ajuste
+ * e timeline de notificações.
+ */
 export default function MyTeamsView() {
+  const [section, setSection] = useState<SettingsSection>(() =>
+    window.location.hash === '#notificacoes' ? 'activity' : 'teams',
+  );
   const [followedTeams, setFollowedTeams] = useState<string[]>(() => loadFollowedTeams());
   const [prefs, setPrefs] = useState<UserNotificationPreferences>(() => loadPrefs());
+  const [prefsChosen, setPrefsChosen] = useState(() => {
+    try {
+      return localStorage.getItem(PUSH_PREFS_KEY) !== null;
+    } catch {
+      return false;
+    }
+  });
   const [pushOn, setPushOn] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMsg, setPushMsg] = useState('');
   const [search, setSearch] = useState('');
   const [customTeam, setCustomTeam] = useState('');
+  const [addingTeam, setAddingTeam] = useState(false);
   const [dayMatches, setDayMatches] = useState<Match[]>([]);
   const [loadingDay, setLoadingDay] = useState(true);
+
+  // Sino da top bar → aba Atividade (hash #notificacoes).
+  useEffect(() => {
+    const sync = () => {
+      if (window.location.hash === '#notificacoes') setSection('activity');
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -116,6 +148,15 @@ export default function MyTeamsView() {
     return all.filter((t) => t.name.toLowerCase().includes(q));
   }, [search, extraTeams]);
 
+  const followedList = useMemo(
+    () => allTeams.filter((t) => followedTeams.includes(t.name)),
+    [allTeams, followedTeams],
+  );
+  const unfollowedList = useMemo(
+    () => allTeams.filter((t) => !followedTeams.includes(t.name)),
+    [allTeams, followedTeams],
+  );
+
   const toggleTeam = async (name: string) => {
     const isFollowing = followedTeams.includes(name);
     const updated = isFollowing ? followedTeams.filter((t) => t !== name) : [...followedTeams, name];
@@ -134,6 +175,7 @@ export default function MyTeamsView() {
   const updatePrefs = (next: UserNotificationPreferences) => {
     setPrefs(next);
     savePrefs(next);
+    setPrefsChosen(true);
     void syncPushPrefs(next).catch(() => undefined);
   };
 
@@ -154,7 +196,6 @@ export default function MyTeamsView() {
         if (sub) {
           setPushOn(true);
           setPushMsg('Notificações ativadas — você receberá gols e notícias em tempo real.');
-          // Registra os times já seguidos no backend
           const endpoint = sub.endpoint;
           for (const team of followedTeams) {
             try {
@@ -182,175 +223,197 @@ export default function MyTeamsView() {
     (m) => followedTeams.includes(m.homeTeam?.name ?? '') || followedTeams.includes(m.awayTeam?.name ?? ''),
   );
 
+  const showChecklist = followedTeams.length === 0 || !pushOn;
+  const steps: ChecklistStep[] = [
+    {
+      key: 'follow',
+      label: 'Siga seu primeiro time',
+      desc: 'Escolha um time para ver os jogos dele aqui',
+      done: followedTeams.length > 0,
+      actionLabel: 'Escolher time',
+    },
+    {
+      key: 'push',
+      label: 'Ative as notificações',
+      desc: 'Receba gols em tempo real, mesmo com o site fechado',
+      done: pushOn,
+      actionLabel: 'Ativar',
+    },
+    {
+      key: 'prefs',
+      label: 'Escolha o que receber',
+      desc: 'Gols, cartões, início de jogo, notícias e notas',
+      done: prefsChosen,
+      actionLabel: 'Escolher',
+    },
+  ];
+  const handleStep = (key: string) => {
+    if (key === 'push') void handleTogglePush();
+    else if (key === 'prefs') setSection('alerts');
+    else setSection('teams');
+  };
+
+  const addCustomTeam = () => {
+    const name = customTeam.trim();
+    if (name && !followedTeams.includes(name)) void toggleTeam(name);
+    setCustomTeam('');
+    setAddingTeam(false);
+  };
+
   return (
-    <div style={{ maxWidth: 960, margin: '0 auto' }}>
-      <div className="page-intro">
-        <span className="eyebrow">
-          <Heart size={13} style={{ verticalAlign: -1, marginRight: 6 }} /> Central de times &amp; preferências
-        </span>
-        <h1>Meus times</h1>
-        <p>Escolha os seus times do coração para receber notificações personalizadas de gols, cartões e notícias.</p>
-      </div>
+    <div className="settings-layout">
+      <SettingsNav active={section} onChange={setSection} />
 
-      <div className="admin-panel" style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div>
-            <h2 style={{ fontSize: 18 }}>Notificações push</h2>
-            <p className="panel-sub" style={{ margin: '4px 0 0' }}>
-              Receba gols e notícias em tempo real, mesmo com o site fechado.
-            </p>
-          </div>
-          <button className={`btn ${pushOn ? 'btn-ghost' : 'btn-primary'}`} onClick={handleTogglePush} disabled={pushBusy} type="button">
-            {pushOn ? <BellOff size={15} /> : <Bell size={15} />}
-            {pushBusy ? 'Aguarde...' : pushOn ? 'Desativar notificações' : 'Ativar notificações'}
-          </button>
-        </div>
-        {pushMsg && (
-          <p className="inline-info" role="status" style={{ marginTop: 14 }}>
-            {pushMsg}
-          </p>
+      <div className="settings-content">
+        {section === 'teams' && (
+          <>
+            {showChecklist && <ChecklistCard steps={steps} onStep={handleStep} />}
+
+            {/* "Hoje" primeiro: jogos de hoje dos times seguidos como linhas densas. */}
+            <section className="settings-today" aria-label="Jogos de hoje dos seus times">
+              <WidgetHeading eyebrow="Hoje" title={`Jogos dos seus times${loadingDay ? '' : ` (${followedDayMatches.length})`}`} />
+              {loadingDay ? (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  <SkeletonRow />
+                  <SkeletonRow />
+                </div>
+              ) : followedDayMatches.length === 0 ? (
+                <Empty title="Nenhum jogo dos seus times hoje" action={<a className="btn btn-primary" href="/calendario">Ver todos os jogos de hoje</a>}>
+                  Siga um time abaixo para ver as partidas dele aqui — ou confira o calendário completo do dia.
+                </Empty>
+              ) : (
+                followedDayMatches.map((m) => <ScoreRow key={String(m.id)} match={m} />)
+              )}
+            </section>
+
+            <section className="settings-teams" aria-label="Seus times">
+              <WidgetHeading eyebrow="Seguir e deixar de seguir" title={`Seus times (${followedTeams.length})`} />
+              <label className="search-field settings-search">
+                <Search size={15} />
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar time..." aria-label="Buscar time" />
+              </label>
+
+              {followedList.length > 0 && (
+                <>
+                  <h3 className="settings-list-label">Seguindo ({followedList.length})</h3>
+                  {followedList.map((t) => (
+                    <TeamFollowRow key={t.name} name={t.name} logo={t.logo} state={t.state} followed onToggle={() => void toggleTeam(t.name)} />
+                  ))}
+                </>
+              )}
+
+              <h3 className="settings-list-label">Todos os times</h3>
+              {unfollowedList.map((t) => (
+                <TeamFollowRow key={t.name} name={t.name} logo={t.logo} state={t.state} followed={false} onToggle={() => void toggleTeam(t.name)} />
+              ))}
+              {allTeams.length === 0 && (
+                <Empty title="Nenhum time encontrado" action={<a className="btn btn-primary" href="/calendario">Ver o calendário do dia</a>}>
+                  Nenhum time corresponde a essa busca. Tente outro nome.
+                </Empty>
+              )}
+
+              {/* "Adicionar outro time" como linha com "+" no fim da lista. */}
+              {addingTeam ? (
+                <form
+                  className="team-add-row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    addCustomTeam();
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={customTeam}
+                    onChange={(e) => setCustomTeam(e.target.value)}
+                    placeholder="Nome do time..."
+                    aria-label="Nome do time"
+                  />
+                  <button className="btn btn-primary" type="submit">
+                    Seguir
+                  </button>
+                  <button className="btn btn-ghost" type="button" onClick={() => setAddingTeam(false)}>
+                    Cancelar
+                  </button>
+                </form>
+              ) : (
+                <button type="button" className="team-add-row team-add-btn" onClick={() => setAddingTeam(true)}>
+                  <Plus size={16} /> Adicionar outro time
+                </button>
+              )}
+            </section>
+          </>
         )}
-        {!isPushSupported() && (
-          <p className="inline-alert" style={{ marginTop: 14 }}>
-            Este navegador não suporta notificações push.
-          </p>
-        )}
-      </div>
 
-      <div style={{ marginBottom: 24 }}>
-        <NotificationsPanel />
-      </div>
-
-      <div className="admin-panel" style={{ marginBottom: 24 }}>
-        <h2 style={{ fontSize: 18 }}>O que você quer receber</h2>
-        <div style={{ display: 'grid', gap: 10, marginTop: 16 }}>
-          {PREF_ITEMS.map((item) => (
-            <label className="pref-row" key={item.key}>
-              <span>
-                <b>{item.title}</b>
-                <small>{item.desc}</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={prefs[item.key]}
-                onChange={(e) => updatePrefs({ ...prefs, [item.key]: e.target.checked })}
-              />
-            </label>
-          ))}
-          <label className="pref-row">
-            <span>
-              <b>Efeitos sonoros</b>
-              <small>Som de apito ao abrir o portal</small>
-            </span>
-            <input type="checkbox" checked={prefs.sound} onChange={(e) => updatePrefs({ ...prefs, sound: e.target.checked })} />
-          </label>
-        </div>
-        <button
-          className="btn btn-ghost"
-          style={{ marginTop: 14 }}
-          onClick={() => updatePrefs({ ...DEFAULT_PREFS })}
-          type="button"
-        >
-          Restaurar preferências padrão
-        </button>
-      </div>
-
-      <div className="admin-panel" style={{ marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div>
-            <h2 style={{ fontSize: 18 }}>Seus times ({followedTeams.length})</h2>
-            <p className="panel-sub" style={{ margin: '4px 0 0' }}>
-              Toque para seguir ou deixar de seguir. Times dos jogos de hoje aparecem com a marca HOJE.
-            </p>
-          </div>
-          <form
-            style={{ display: 'flex', gap: 8 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = customTeam.trim();
-              if (name && !followedTeams.includes(name)) void toggleTeam(name);
-              setCustomTeam('');
-            }}
-          >
-            <input
-              value={customTeam}
-              onChange={(e) => setCustomTeam(e.target.value)}
-              placeholder="Adicionar outro time..."
-              aria-label="Adicionar outro time"
-              style={{ padding: '10px 12px', background: 'var(--color-bg-deep)', border: '1px solid var(--color-border-strong)', color: 'var(--color-text)' }}
-            />
-            <button className="btn btn-primary" type="submit">
-              <Plus size={14} /> Adicionar
-            </button>
-          </form>
-        </div>
-
-        <label className="search-field" style={{ marginTop: 18 }}>
-          <Search size={15} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar time..." aria-label="Buscar time" />
-        </label>
-
-        {followedTeams.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-            {followedTeams.map((t) => (
-              <button key={t} className="pill active" onClick={() => void toggleTeam(t)} type="button" title={`Deixar de seguir ${t}`}>
-                {t} ✕
+        {section === 'alerts' && (
+          <>
+            {/* Push como cartão de status no topo. */}
+            <section className="push-status-card" aria-label="Notificações push">
+              <div>
+                <h2>Notificações push</h2>
+                <p>{pushOn ? 'Ativadas — você recebe gols e notícias em tempo real.' : 'Desativadas — ative para receber gols em tempo real, mesmo com o site fechado.'}</p>
+              </div>
+              <button className={`btn ${pushOn ? 'btn-ghost' : 'btn-primary'}`} onClick={handleTogglePush} disabled={pushBusy} type="button">
+                {pushOn ? <BellOff size={15} /> : <Bell size={15} />}
+                {pushBusy ? 'Aguarde...' : pushOn ? 'Desativar notificações' : 'Ativar notificações'}
               </button>
-            ))}
-          </div>
-        )}
+            </section>
+            {pushMsg && (
+              <p className="inline-info" role="status" style={{ marginTop: 14 }}>
+                {pushMsg}
+              </p>
+            )}
+            {!isPushSupported() && (
+              <p className="inline-alert" style={{ marginTop: 14 }}>
+                Este navegador não suporta notificações push.
+              </p>
+            )}
 
-        <div className="team-grid">
-          {allTeams.map((club) => {
-            const active = followedTeams.includes(club.name);
-            return (
-              <button
-                key={club.name}
-                className={`team-chip ${active ? 'active' : ''}`}
-                onClick={() => void toggleTeam(club.name)}
-                type="button"
-                aria-pressed={active}
-              >
-                <TeamLogo name={club.name} logo={club.logo} />
-                <b>{club.name}</b>
-                {club.state && <small>{club.state}</small>}
-                {active && <Check size={14} style={{ color: 'var(--color-accent-light)', flexShrink: 0 }} />}
+            {/* Preferências como linhas de ajuste (Fibery). */}
+            <section className="settings-prefs" aria-label="O que você quer receber">
+              <WidgetHeading eyebrow="Alertas" title="O que você quer receber" />
+              {PREF_ITEMS.map((item) => (
+                <div className="setting-row" key={item.key}>
+                  <span>
+                    <b>{item.title}</b>
+                    <small>{item.desc}</small>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={prefs[item.key]}
+                    aria-label={item.title}
+                    className={`switch ${prefs[item.key] ? 'on' : ''}`}
+                    onClick={() => updatePrefs({ ...prefs, [item.key]: !prefs[item.key] })}
+                  >
+                    <span aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+              <div className="setting-row">
+                <span>
+                  <b>Efeitos sonoros</b>
+                  <small>Som de apito ao abrir o portal</small>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={prefs.sound}
+                  aria-label="Efeitos sonoros"
+                  className={`switch ${prefs.sound ? 'on' : ''}`}
+                  onClick={() => updatePrefs({ ...prefs, sound: !prefs.sound })}
+                >
+                  <span aria-hidden="true" />
+                </button>
+              </div>
+              <button className="settings-reset" type="button" onClick={() => updatePrefs({ ...DEFAULT_PREFS })}>
+                Restaurar preferências padrão
               </button>
-            );
-          })}
-        </div>
-        {allTeams.length === 0 && (
-          <Empty title="Nenhum time encontrado" action={<a className="btn btn-primary" href="/calendario">Ver o calendário do dia</a>}>
-            Nenhum time corresponde a essa busca. Tente outro nome.
-          </Empty>
+            </section>
+          </>
         )}
-      </div>
 
-      <section>
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">Hoje</span>
-            <h2>Jogos dos seus times{loadingDay ? '' : ` (${followedDayMatches.length})`}</h2>
-          </div>
-        </div>
-        {loadingDay ? (
-          <div className="match-grid">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-          </div>
-        ) : followedDayMatches.length === 0 ? (
-          <Empty title="Nenhum jogo dos seus times hoje" action={<a className="btn btn-primary" href="/calendario">Ver todos os jogos de hoje</a>}>
-            Siga um time acima para ver as partidas dele aqui — ou confira o calendário completo do dia.
-          </Empty>
-        ) : (
-          <div className="match-grid">
-            {followedDayMatches.map((m) => (
-              <MatchCard key={String(m.id)} match={m} />
-            ))}
-          </div>
-        )}
-      </section>
+        {section === 'activity' && <NotificationsPanel />}
+      </div>
     </div>
   );
 }

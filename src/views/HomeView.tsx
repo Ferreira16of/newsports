@@ -1,39 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CalendarDays, Trophy, Zap } from 'lucide-react';
+import { ArrowRight, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
-import { getArticles, getLiveMatches, getNotes } from '../lib/api';
-import { formatDateLong, formatDateTime, isLive, timeAgo, todayStr } from '../lib/format';
-import { partitionHomeArticles } from '../lib/home';
-import { ArticleCard, Empty, LiveMatchRow, SectionHeading, SkeletonCard, TypoCover } from '../components/ui';
+import { getArticles, getCalendar, getLiveMatches, getNotes } from '../lib/api';
+import { formatDateLong, greeting, isLive, timeAgo, todayStr } from '../lib/format';
+import { buildHomeFeed } from '../lib/home';
+import { navigate } from '../lib/router';
+import CompetitionChips, { type ChipItem } from '../components/CompetitionChips';
+import DayStrip, { type DayStripDay } from '../components/DayStrip';
+import FeedTimeline from '../components/FeedTimeline';
+import LiveHub from '../components/LiveHub';
+import WidgetHeading from '../components/WidgetHeading';
+import { Empty } from '../components/ui';
 
-/** Manchete com a palavra de impacto em azul (Linear/Stripe): a última
- * palavra do título real vai em `--color-accent-light`; nada é inventado. */
-function HeroTitle({ title, slug }: { title: string; slug: string }) {
-  const words = title.split(' ');
-  if (words.length <= 1) {
-    return (
-      <a href={`/noticias/${encodeURIComponent(slug)}`}>
-        <span className="hero-accent">{title}</span>
-      </a>
-    );
-  }
-  const last = words[words.length - 1];
-  const rest = words.slice(0, -1).join(' ');
-  return (
-    <a href={`/noticias/${encodeURIComponent(slug)}`}>
-      {rest} <span className="hero-accent">{last}</span>
-    </a>
-  );
-}
+/** Chip de competição/categoria → filtro do feed (categoria de matéria ou notas). */
+const CHIP_FILTERS: Record<string, { articleCategory?: Article['category']; notesOnly?: boolean }> = {
+  'brasileirao': { articleCategory: 'Futebol Brasileiro' },
+  'libertadores': { articleCategory: 'Libertadores' },
+  'champions': { articleCategory: 'Champions League' },
+  'selecao': { articleCategory: 'Seleção' },
+  'mercado': { articleCategory: 'Mercado da Bola' },
+  'notas': { notesOnly: true },
+};
 
 export default function HomeView() {
   const [articles, setArticles] = useState<Article[]>([]);
   const [notes, setNotes] = useState<QuickNote[]>([]);
   const [live, setLive] = useState<Match[]>([]);
+  const [today, setToday] = useState<Match[]>([]);
+  const [tomorrow, setTomorrow] = useState<Match[]>([]);
+  const [dayCounts, setDayCounts] = useState<Record<string, { count: number; hasLive: boolean }>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [chip, setChip] = useState('todas');
 
-  // Notícias e notas: carregam uma vez. Ao vivo: refresh a cada 15s.
+  // Notícias e notas: carregam uma vez. Ao vivo/hoje/amanhã: refresh a cada 15s.
   useEffect(() => {
     let active = true;
     (async () => {
@@ -58,252 +58,218 @@ export default function HomeView() {
 
   useEffect(() => {
     let active = true;
-    const loadLive = async () => {
+    const loadMatches = async () => {
       try {
-        const l = await getLiveMatches();
-        if (active) setLive(l.filter(isLive));
+        const [l, t, tm] = await Promise.all([
+          getLiveMatches().catch(() => [] as Match[]),
+          getCalendar(todayStr()).catch(() => [] as Match[]),
+          getCalendar(todayStr(1)).catch(() => [] as Match[]),
+        ]);
+        if (!active) return;
+        setLive(l.filter(isLive));
+        setToday(t);
+        setTomorrow(tm);
       } catch {
         /* mantém o último placar */
       }
     };
-    void loadLive();
-    const timer = window.setInterval(loadLive, 15000);
+    void loadMatches();
+    const timer = window.setInterval(loadMatches, 15000);
     return () => {
       active = false;
       window.clearInterval(timer);
     };
   }, []);
 
-  const { hero, numbered, latest } = partitionHomeArticles(articles);
+  // Contagem de jogos dos próximos 7 dias (faixa de próximos jogos).
+  useEffect(() => {
+    let active = true;
+    const days = Array.from({ length: 7 }, (_, i) => todayStr(i));
+    void Promise.all(
+      days.map((d) =>
+        getCalendar(d)
+          .then((list) => ({ date: d, count: list.length, hasLive: list.some(isLive) }))
+          .catch(() => ({ date: d, count: 0, hasLive: false })),
+      ),
+    ).then((results) => {
+      if (!active) return;
+      const map: Record<string, { count: number; hasLive: boolean }> = {};
+      for (const r of results) map[r.date] = { count: r.count, hasLive: r.hasLive };
+      setDayCounts(map);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  // Competições reais com jogos ao vivo — alimentam a faixa abaixo do hero.
-  const liveTournaments = useMemo(
+  const stripDays: DayStripDay[] = useMemo(
     () =>
-      Array.from(
-        new Set(live.map((m) => m.tournament?.name).filter((t): t is string => Boolean(t))),
-      ).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [live],
+      Array.from({ length: 7 }, (_, i) => {
+        const date = todayStr(i);
+        return { date, count: dayCounts[date]?.count, hasLive: dayCounts[date]?.hasLive };
+      }),
+    [dayCounts],
   );
 
+  // Círculos de competição: só competições com conteúdo real.
+  const chipItems: ChipItem[] = useMemo(() => {
+    const items: ChipItem[] = [{ key: 'todas', label: 'Todas', kind: 'all' }];
+    const liveTournaments = new Set(live.map((m) => m.tournament?.name ?? ''));
+    const articleCats = new Set(articles.map((a) => a.category));
+    const add = (key: string, label: string, ok: boolean) => {
+      if (ok) items.push({ key, label, kind: 'competition' });
+    };
+    add('brasileirao', 'Brasileirão', liveTournaments.has('Brasileirão') || articleCats.has('Futebol Brasileiro'));
+    add('libertadores', 'Libertadores', liveTournaments.has('Libertadores') || articleCats.has('Libertadores'));
+    add('champions', 'Champions', liveTournaments.has('Champions League') || articleCats.has('Champions League'));
+    add('selecao', 'Seleção', liveTournaments.has('Seleção') || articleCats.has('Seleção'));
+    add('mercado', 'Mercado', articleCats.has('Mercado da Bola'));
+    if (notes.length > 0) items.push({ key: 'notas', label: 'Notas', kind: 'notes' });
+    return items;
+  }, [live, articles, notes]);
+
+  const feedGroups = useMemo(() => {
+    const filter = CHIP_FILTERS[chip];
+    const filteredArticles = filter?.articleCategory
+      ? articles.filter((a) => a.category === filter.articleCategory)
+      : filter?.notesOnly
+        ? []
+        : articles;
+    const filteredNotes = filter?.articleCategory ? [] : notes;
+    return buildHomeFeed(filteredArticles, filteredNotes, 12);
+  }, [articles, notes, chip]);
+
+  const liveTournaments = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const m of live) {
+      const name = m.tournament?.name || 'Outras';
+      map.set(name, (map.get(name) ?? 0) + 1);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [live]);
+
   return (
-    <>
-      <div className="edition-line">
-        <span>
-          <b>EDIÇÃO DIGITAL</b> · {formatDateLong(todayStr())}
-        </span>
-        <span>Jornalismo esportivo independente</span>
-      </div>
+    <div className="home-layout">
+      <div className="home-main">
+        {/* Saudação compacta (Plane): sem edition-line, sem linha de dado vivo separada. */}
+        <header className="home-greeting">
+          <h1>
+            {greeting()}, torcedor
+          </h1>
+          <p>{formatDateLong(todayStr())}</p>
+        </header>
 
-      {/* Linha de dado vivo acima do hero (Stripe): contagem real, sem inventar. */}
-      <p className="live-data-line">
-        {loading ? (
-          <span>Carregando placares…</span>
-        ) : live.length > 0 ? (
-          <>
-            <i aria-hidden="true" />
-            {live.length} {live.length === 1 ? 'jogo ao vivo agora' : 'jogos ao vivo agora'}
-            <span>· atualizado a cada 15 s</span>
-          </>
-        ) : (
-          <span>Nenhum jogo ao vivo agora</span>
+        {error && (
+          <p className="inline-alert" role="status">
+            {error}
+          </p>
         )}
-      </p>
 
-      {/* Hero tipográfico estilo Linear/Stripe: manchete Inter 64px com a
-          palavra de impacto em azul, chapéu, linha fina e capa embaixo. */}
-      {loading ? (
-        <div className="skeleton" style={{ minHeight: 420 }} />
-      ) : hero ? (
-        <section className="hero-article">
-          <span className="hero-kicker">
-            <span className="hero-dot" aria-hidden="true" />
-            {hero.category} · Manchete do dia
-          </span>
-          <h1>
-            <HeroTitle title={hero.title} slug={hero.slug} />
-          </h1>
-          {hero.subtitle && <p className="hero-subtitle">{hero.subtitle}</p>}
-          <div className="hero-meta">
-            <span>
-              Por <b>{hero.author?.name || 'Redação New Sports'}</b>
-            </span>
-            <span className="hero-sep">·</span>
-            <span>{formatDateTime(hero.publishedAt)}</span>
-            {hero.readingTime ? (
-              <>
-                <span className="hero-sep">·</span>
-                <span>{hero.readingTime} min de leitura</span>
-              </>
-            ) : null}
-          </div>
-          <a className="hero-cover" href={`/noticias/${encodeURIComponent(hero.slug)}`} aria-label={hero.title}>
-            {hero.coverImage ? (
-              <img src={hero.coverImage} alt="" />
-            ) : (
-              <TypoCover article={hero} showTitle={false} />
-            )}
-          </a>
-        </section>
-      ) : (
-        <section className="hero-empty">
-          <span className="eyebrow">A notícia não para</span>
-          <h1>
-            O jogo
-            <br />
-            <em>acontece aqui.</em>
-          </h1>
-          <p>As principais histórias do esporte, os placares e cada lance que merece ser contado.</p>
-          <a className="btn btn-primary" href="/noticias" style={{ marginTop: 16 }}>
-            Explorar notícias <ArrowRight size={15} />
-          </a>
-        </section>
-      )}
+        {/* LIVE HUB — primeiro e maior: o placar é o conteúdo principal. */}
+        <LiveHub live={live} today={today} tomorrow={tomorrow} loading={loading} />
 
-      {/* Faixa de competições com jogos ao vivo (Stripe: faixa de logos).
-          Só aparece com dado real — sem competição ao vivo, sem faixa. */}
-      {liveTournaments.length > 0 && (
-        <div className="comp-strip" aria-label="Competições com jogos ao vivo">
-          {liveTournaments.map((t) => (
-            <a className="comp-chip" href="/ao-vivo" key={t}>
-              <Trophy size={13} /> {t}
-            </a>
-          ))}
-        </div>
-      )}
+        {/* Fileira de círculos de competição (Eventbrite). */}
+        <CompetitionChips items={chipItems} active={chip} onSelect={setChip} />
 
-      {/* Lista numerada só existe quando há matérias além do hero — com 1
-          matéria, nenhum bloco morto de "EM DESTAQUE" vazio. */}
-      {!loading && numbered.length > 0 && (
-        <section className="content-section" style={{ paddingTop: 28 }}>
-          <SectionHeading eyebrow="As mais lidas da redação" title="Em destaque" linkHref="/noticias" linkLabel="Ver todas as notícias" />
-          <div className="top-list">
-            {numbered.map((a, i) => (
-              <a className="top-item" href={`/noticias/${encodeURIComponent(a.slug)}`} key={a.id}>
-                <b>0{i + 1}</b>
-                <span>
-                  <small>
-                    {a.category} · {timeAgo(a.publishedAt)}
-                  </small>
-                  <strong>{a.title}</strong>
-                  <span className="top-thumb" aria-hidden="true">
-                    {a.coverImage ? <img loading="lazy" src={a.coverImage} alt="" /> : <TypoCover article={a} showTitle={false} />}
-                  </span>
-                </span>
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {error && <p className="inline-alert" role="status" style={{ marginTop: 20 }}>{error}</p>}
-
-      {/* Placar ao vivo EMOLDRADO logo abaixo do hero (Linear): painel navy
-          com borda de brilho azul, linhas densas com minuto em destaque. */}
-      <section className="content-section">
-        <div className="scoreboard">
-          <div className="scoreboard-head">
-            <span className="live-pill">
-              <i /> AO VIVO
-            </span>
-            <h2>Futebol ao vivo</h2>
-            <small>
-              {loading
-                ? 'Carregando placares…'
-                : live.length > 0
-                  ? `${live.length} ${live.length === 1 ? 'jogo' : 'jogos'} · atualizado a cada 15 s`
-                  : 'Nenhum jogo ao vivo agora'}
-              <a className="text-link" href="/ao-vivo">
-                Todos os placares <ArrowRight size={13} />
-              </a>
-            </small>
-          </div>
+        {/* FEED ÚNICO cronológico com trilho de tempo. */}
+        <section className="home-feed" aria-label="Últimas notícias e notas">
+          <WidgetHeading eyebrow="Tudo em ordem cronológica" title="O que está acontecendo" />
           {loading ? (
             <div style={{ display: 'grid', gap: 8 }}>
-              <div className="skeleton" style={{ height: 62 }} />
-              <div className="skeleton" style={{ height: 62 }} />
-              <div className="skeleton" style={{ height: 62 }} />
+              <div className="skeleton" style={{ height: 120 }} />
+              <div className="skeleton" style={{ height: 120 }} />
+              <div className="skeleton" style={{ height: 120 }} />
             </div>
-          ) : live.length > 0 ? (
-            live.slice(0, 5).map((m) => <LiveMatchRow key={String(m.id)} match={m} />)
-          ) : (
+          ) : feedGroups.length === 0 ? (
             <Empty
-              title="Sem partidas ao vivo neste momento"
+              title="Nada por aqui ainda"
               action={
-                <a className="btn btn-primary" href="/calendario">
-                  Ver o calendário do dia
+                <a className="btn btn-primary" href="/noticias">
+                  Ver as notícias
                 </a>
               }
             >
-              O placar volta a se mexer assim que a próxima partida começar.
+              Nenhuma matéria ou nota corresponde a esse filtro no momento.
             </Empty>
+          ) : (
+            <FeedTimeline groups={feedGroups} />
           )}
-        </div>
-      </section>
-
-      {/* Grade com cartões de tamanhos variados — só quando sobra matéria
-          depois do hero e da lista numerada. */}
-      {!loading && latest.length > 0 && (
-        <section className="content-section">
-          <SectionHeading eyebrow="Reportagens e análise" title="Últimas notícias" linkHref="/noticias" linkLabel="Ver todas" />
-          <div className="article-grid">
-            {latest.map((a, i) => (
-              <ArticleCard key={a.id} article={a} wide={i === 0} />
-            ))}
+          <div className="home-feed-more">
+            <a className="text-link" href="/noticias">
+              Ver todas as notícias <ArrowRight size={13} />
+            </a>
+            <a className="text-link" href="/notas">
+              Ver todas as notas <ArrowRight size={13} />
+            </a>
           </div>
         </section>
-      )}
-      {loading && (
-        <section className="content-section">
-          <SectionHeading eyebrow="Reportagens e análise" title="Últimas notícias" linkHref="/noticias" linkLabel="Ver todas" />
-          <div className="article-grid">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-          </div>
+
+        {/* Faixa de próximos jogos (substitui o schedule-callout). */}
+        <section className="home-days" aria-label="Próximos jogos">
+          <WidgetHeading eyebrow="Próximos jogos" title="A rodada segue" />
+          <DayStrip
+            days={stripDays}
+            selected={todayStr()}
+            onSelect={(date) => navigate(`/calendario?data=${date}`)}
+          />
         </section>
-      )}
+      </div>
 
-      <section className="notes-section">
-        <div>
-          <span className="eyebrow">Direto ao ponto</span>
-          <h2>
-            Notas <em>rápidas</em>
-          </h2>
-          <p>As atualizações que movimentam o esporte, sem perder tempo.</p>
-          <a className="text-link" href="/notas">
-            Mais notas <ArrowRight size={14} />
-          </a>
-        </div>
-        <div>
-          {notes.slice(0, 4).map((n) => (
-            <article className="note-item" key={n.id}>
-              <b>
-                <Zap size={14} />
-              </b>
-              <div>
-                <small>
-                  {n.category} · {timeAgo(n.publishedAt)}
-                </small>
-                <p>{n.text}</p>
-              </div>
-            </article>
-          ))}
-          {!notes.length && !loading && (
-            <Empty title="Nenhuma nota rápida por enquanto" action={<a className="btn btn-ghost" href="/noticias">Ler as últimas notícias</a>}>
-              As atualizações curtas do plantão aparecem aqui assim que forem publicadas.
-            </Empty>
+      {/* Rail direito de widgets (desktop, sticky). */}
+      <aside className="home-rail" aria-label="Widgets">
+        <section className="widget">
+          <WidgetHeading eyebrow="Próximos jogos" title="Sua semana" />
+          <DayStrip
+            days={stripDays.slice(0, 3)}
+            selected={todayStr()}
+            vertical
+            onSelect={(date) => navigate(`/calendario?data=${date}`)}
+          />
+        </section>
+
+        <section className="widget">
+          <WidgetHeading eyebrow="Direto ao ponto" title="Plantão" linkHref="/notas" linkLabel="Mais notas" />
+          {notes.length === 0 ? (
+            <p className="widget-empty">Nenhuma nota rápida por enquanto.</p>
+          ) : (
+            <ul className="widget-notes">
+              {notes.slice(0, 3).map((n) => (
+                <li key={n.id}>
+                  <a href="/notas">
+                    <Zap size={13} aria-hidden="true" />
+                    <span>
+                      <small>
+                        {n.category} · {timeAgo(n.publishedAt)}
+                      </small>
+                      <b>{n.text}</b>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-      </section>
+        </section>
 
-      <section className="content-section">
-        <SectionHeading eyebrow="Organize sua rodada" title="Calendário esportivo" linkHref="/calendario" linkLabel="Ver calendário" />
-        <p className="schedule-callout">
-          <CalendarDays size={14} style={{ verticalAlign: -2, marginRight: 6 }} />
-          Escolha qualquer data e consulte partidas, horários, competições e resultados.
-        </p>
-      </section>
-
-    </>
+        <section className="widget">
+          <WidgetHeading eyebrow="Competições" title="Fixadas" linkHref="/ao-vivo" linkLabel="Ao vivo" />
+          {liveTournaments.length === 0 ? (
+            <p className="widget-empty">Nenhuma competição ao vivo agora.</p>
+          ) : (
+            <ul className="widget-list">
+              {liveTournaments.map(([name, count]) => (
+                <li key={name}>
+                  <a href="/ao-vivo">
+                    {name}
+                    <b>
+                      {count} {count === 1 ? 'jogo' : 'jogos'}
+                    </b>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </aside>
+    </div>
   );
 }
