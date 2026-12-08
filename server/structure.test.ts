@@ -234,9 +234,14 @@ describe('fonte única de ao vivo (defeito 4 — home + meus-times)', () => {
     assert.ok(home.includes('getCalendar(d)'), 'HomeView perdeu o fetch de calendário');
     assert.ok(src('src/views/MyTeamsView.tsx').includes('getCalendar(todayStr())'), 'MyTeamsView perdeu o calendário de hoje');
   });
-  it('MyTeamsView mescla o ao vivo do App com o calendário do dia (sem duplicar por id)', () => {
+  it('MyTeamsView mescla o ao vivo do App com o calendário do dia (por identidade, não só por id)', () => {
+    // Item 4 (2026-12-08): a mescla por `String(id)` era o bug — o
+    // mesmo jogo tem id ESPN no calendário e id Sofascore no ao vivo,
+    // então contava duas vezes no total e zero no "ao vivo agora".
+    // A mescla agora é `mergeMatches(calToday, live)` (lib/counts):
+    // identidade = times + instante de início, versão ao vivo vence.
     const code = src('src/views/MyTeamsView.tsx');
-    assert.ok(code.includes('[...live, ...calToday]'), 'MyTeamsView não mescla live do App com o calendário');
-    assert.ok(code.includes('byId.set(String(m.id), m)'), 'MyTeamsView perdeu a dedup por id na mescla');
+    assert.ok(code.includes('mergeMatches(calToday, live)'), 'MyTeamsView não mescla live do App com o calendário por identidade');
+    assert.ok(!code.includes('byId.set(String(m.id), m)'), 'MyTeamsView voltou à dedup só por id');
   });
 });

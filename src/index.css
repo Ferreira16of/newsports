@@ -806,39 +806,14 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 }
 .match-group-more:hover { color: var(--color-accent-light); }
 
-/* ================= FEATURED STRIP (faixa fina de destaques) ================= */
-.featured-strip {
-  display: flex; gap: 0;
-  overflow-x: auto; scroll-snap-type: x proximity;
-  background: var(--color-bg-deep);
-  border: 1px solid var(--color-border);
-  margin-bottom: 20px;
-  scrollbar-width: none;
-}
-.featured-strip::-webkit-scrollbar { display: none; }
-.featured-strip-item {
-  flex: 0 0 auto; scroll-snap-align: start;
-  display: flex; align-items: center; gap: 8px;
-  min-width: 0; max-width: 260px;
-  padding: 10px 14px;
-  background: none; border: 0;
-  border-right: 1px solid var(--color-border);
-  cursor: pointer; text-align: left; color: var(--color-text);
-}
-.featured-strip-item:hover { background: color-mix(in srgb, var(--color-accent) 7%, transparent); }
-.featured-strip-item .featured-teams { display: grid; min-width: 0; }
-.featured-strip-item .featured-team { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; }
-.featured-strip-item .featured-team b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.featured-strip-item .featured-score {
-  font-family: var(--font-mono); font-weight: 800; font-size: 14px;
-  white-space: nowrap; color: var(--color-text);
-}
-.featured-strip-item .featured-score.live { color: var(--color-live); }
-.featured-strip-item .featured-time {
-  font-family: var(--font-mono); font-size: 11px; font-weight: 700;
-  color: var(--color-text-muted); white-space: nowrap;
-}
-.featured-strip-item .featured-time.live { color: var(--color-live); }
+/* Logo da marca por tema (item 7): `logo-ns.svg` é branco e some
+   sobre superfície clara; `logo-ns-navy.svg` é navy e some no escuro.
+   O BrandLogo renderiza as duas variantes; o CSS mostra só a certa. */
+.brand-logo { display: inline-flex; align-items: center; }
+.brand-logo img { display: block; }
+.brand-logo-light { display: none; }
+[data-theme="light"] .brand-logo-light { display: block; }
+[data-theme="light"] .brand-logo-dark { display: none; }
 
 /* ================= DATE NAV + CALENDÁRIO MENSAL ================= */
 /* O grid de uma coluna precisa de minmax(0, 1fr): sem ele, o
@@ -870,7 +845,7 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
   padding: 14px;
 }
 .month-calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.month-calendar-head b { font-size: 14px; font-weight: 800; text-transform: capitalize; }
+.month-calendar-head b { font-size: 14px; font-weight: 800; }
 .month-calendar-today-btn {
   background: none; border: 1px solid var(--color-border-strong);
   color: var(--color-accent-label);
@@ -902,30 +877,6 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
   background: var(--color-accent);
 }
 .month-calendar-dot.live { background: var(--color-live); box-shadow: 0 0 5px var(--color-live); }
-
-/* "Sua semana" hierárquica (lista de 7 dias, Wrike): rótulo à
-   esquerda, contagem em mono à direita, ponto de ao vivo. */
-.week-list { list-style: none; margin: 0; padding: 0; }
-.week-list li { border-bottom: 1px solid var(--color-border); }
-.week-list li:last-child { border-bottom: 0; }
-.week-list a, .week-list-btn {
-  display: flex; align-items: center; gap: 8px;
-  width: 100%; padding: 11px 0;
-  background: none; border: 0;
-  font-size: 13px; font-weight: 600; color: var(--color-text);
-  cursor: pointer; text-align: left;
-}
-.week-list a:hover, .week-list-btn:hover { color: var(--color-accent-light); }
-.week-list .week-day { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.week-list .week-day.today { font-weight: 800; }
-.week-list .week-count { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--color-accent-label); white-space: nowrap; }
-.week-list .week-count.today { color: var(--color-accent-label); font-weight: 800; }
-.week-list .week-live {
-  width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0;
-  background: var(--color-live);
-  box-shadow: 0 0 6px var(--color-live);
-  animation: pulse-dot 1.6s infinite;
-}
 
 /* "Hoje em números" (Wrike): 3 cartões de número grande. */
 .today-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -1203,6 +1154,10 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
   margin-top: 10px;
   font-size: 13px; color: var(--color-text-secondary);
   text-align: center;
+  /* A linha de artilheiros quebra em 2 linhas (nunca corta no meio
+     do nome): sobrenome curto + quebra de palavra como blindagem. */
+  overflow-wrap: anywhere;
+  line-height: 1.7;
 }
 .score-header-goals b { font-family: var(--font-mono); font-size: 12px; color: var(--color-accent-label); margin-right: 6px; }
 
@@ -1218,8 +1173,7 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 [data-theme="light"] .push-status-card,
 [data-theme="light"] .push-test-card,
 [data-theme="light"] .editor-info-rail,
-[data-theme="light"] .today-number,
-[data-theme="light"] .featured-strip {
+[data-theme="light"] .today-number {
   box-shadow: 0 1px 3px rgba(10, 30, 51, 0.08);
 }
 [data-theme="light"] .app-topbar-menu,
@@ -1388,7 +1342,7 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 .live-hub-more { margin-top: 16px; }
 
 /* ================= HOME ================= */
-.home-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+.home-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
 .home-layout > * { min-width: 0; }
 .home-rail { display: none; }
 .home-greeting h1 { font-family: var(--font-display); font-size: 24px; font-weight: 800; margin: 0 0 2px; }
@@ -1857,7 +1811,6 @@ a.tag-chip:hover { background: var(--color-accent); border-color: var(--color-ac
 
 /* ================= CALENDÁRIO ================= */
 .calendar-layout { max-width: 1120px; margin: 0 auto; display: grid; gap: 28px; }
-.calendar-rail { display: none; }
 .calendar-strip-bar {
   position: sticky; top: 56px; z-index: 15;
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -2424,8 +2377,6 @@ form.team-add-row input {
   .article-rail-related strong { display: block; font-size: 13px; line-height: 1.35; margin-top: 3px; }
   .related-strip-section { display: none; }
 
-  .calendar-layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
-  .calendar-rail { display: block; position: sticky; top: 88px; }
   .notes-layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
   .notes-rail { display: block; position: sticky; top: 88px; }
 
@@ -2458,6 +2409,18 @@ form.team-add-row input {
 @media (min-width: 1280px) {
   .home-layout { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }
   .home-rail { display: block; position: sticky; top: 88px; }
+}
+
+/* ---------- janela larga (≥1600px): conteúdo alinhado à esquerda ----------
+   A centralização em 1120px deixava ~250px de faixa vazia entre a sidebar
+   e o conteúdo a 1920px. Alinhar à esquerda tira o buraco sem tocar nas
+   grades de 1366/1280/1024/390 (a largura máxima continua a mesma). */
+@media (min-width: 1600px) {
+  .home-layout, .live-layout, .match-layout, .calendar-layout,
+  .news-layout, .notes-layout, .settings-layout, .admin-layout {
+    margin-left: 0; margin-right: 0;
+  }
+  .article-layout { margin-left: 0; margin-right: 0; justify-content: start; }
 }
 
 /* ---------- tablet ---------- */

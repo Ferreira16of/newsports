@@ -432,12 +432,19 @@ export async function getStoredIncidents(
   return (data ?? []).map((r) => {
     const row = r as Record<string, unknown>;
     const type = INCIDENT_TYPES.has(String(row.type)) ? (row.type as Incident['type']) : 'period';
+    // O `registerIncident` grava na coluna `player` o nome de quem
+    // ENTROU na substituição (playerIn) — na leitura, a substituição
+    // volta como playerIn (não `player`), para o dedup por minuto +
+    // quem-entrou casar com a linha fresca do summary e a lista de
+    // substituições mostrar "Entra X · Sai Y" sem duplicar.
+    const playerName = row.player ? String(row.player) : undefined;
     return {
       id: String(row.external_event_id),
       type,
       time: Number(row.minute ?? 0),
       isHome: homeTeamName ? String(row.team ?? '') === homeTeamName : false,
-      player: row.player ? { name: String(row.player) } : undefined,
+      ...(type === 'substitution' && playerName ? { playerIn: { name: playerName } } : {}),
+      ...(type !== 'substitution' && playerName ? { player: { name: playerName } } : {}),
       text: row.description ? String(row.description) : undefined,
     };
   });

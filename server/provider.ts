@@ -33,6 +33,12 @@ export const SOFASCORE_HEADERS: Record<string, string> = {
 
 const ESPN_HEADERS: Record<string, string> = { 'User-Agent': 'Mozilla/5.0' };
 const ESPN_SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard';
+// O scoreboard ESPN sem `limit` devolve NO MÁXIMO 100 eventos —
+// medido 2026-12-08: 2026-12-05 e 2026-12-06 cravavam "100 jogos"
+// enquanto `limit=200` devolve os 173 reais do dia. O teto era da
+// fonte, não do nosso código — e a fonte aceita `limit`, então pedimos
+// 500 (folga para o dia mais cheio) em TODAS as chamadas ao scoreboard.
+export const ESPN_SCOREBOARD_LIMIT = 500;
 const ESPN_SUMMARY = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary';
 
 const TTL = { live: 8_000, match: 8_000, incidents: 8_000, calendar: 60_000 };
@@ -287,6 +293,26 @@ function espnTeamLogo(
   return /^\d+$/.test(id) ? `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png` : undefined;
 }
 
+/**
+ * Minuto ESPN a partir de `clock`: prefere o `displayValue` da fonte
+ * ("13'", "90'+3'", "45'+1'") e cai para o piso de `value / 60` quando
+ * ele falta. O displayValue é o rótulo que a própria ESPN exibe — e
+ * casa com o minuto do Sofascore; o piso ficava 1' atrás (738s -> 12'
+ * em vez de 13') e duplicava o gol no merge ESPN+Sofascore.
+ */
+export function parseEspnClock(clock: unknown): { time: number; addedTime?: number } {
+  const c = (clock ?? {}) as { value?: unknown; displayValue?: unknown };
+  const display = typeof c.displayValue === 'string' ? c.displayValue.trim() : '';
+  const m = /^(\d+)'(?:\+(\d+)'?)?$/.exec(display);
+  if (m) {
+    const time = parseInt(m[1], 10);
+    const added = m[2] !== undefined ? parseInt(m[2], 10) : undefined;
+    return { time, ...(added !== undefined ? { addedTime: added } : {}) };
+  }
+  const value = typeof c.value === 'number' ? c.value : NaN;
+  return { time: Number.isFinite(value) ? Math.floor(value / 60) : 0 };
+}
+
 export function fromEspn(e: Record<string, unknown>): Match {
   const ev = e as {
     id?: unknown;
@@ -341,6 +367,11 @@ export function fromEspn(e: Record<string, unknown>): Match {
   // O summary não traz `type`/`athletesInvolved`: o artilheiro vem em
   // `participants[0].athlete.displayName` e o gol é detectado por
   // `scoringPlay`. Sem `id` no detalhe, o id é `espn-detail-<idx>-<clock>`.
+  // Minuto: o `clock.displayValue` da ESPN ("13'", "90'+3'") é o rótulo
+  // da própria fonte — e casa com o minuto do Sofascore (13', 19',
+  // 25'...). O piso de `clock.value / 60` (738s -> 12) ficava 1' atrás
+  // e criava duplicata no merge ESPN+Sofascore (12' x 13' do mesmo
+  // gol). Sem displayValue, o piso continua sendo o fallback.
   const incidents: Incident[] = [];
   for (const [idx, det] of (comp.details ?? []).entries()) {
     const text = String(det.type?.text ?? det.text ?? '');
@@ -350,10 +381,12 @@ export function fromEspn(e: Record<string, unknown>): Match {
     const isYellow = lower.includes('yellow');
     const isSub = lower.includes('sub');
     const scorer = det.athletesInvolved?.[0]?.displayName ?? det.participants?.[0]?.athlete?.displayName;
+    const clock = parseEspnClock(det.clock);
     incidents.push({
       id: `espn-detail-${det.id ?? `${idx}-${det.clock?.value ?? 0}`}`,
       type: isGoal ? 'goal' : isRed ? 'redCard' : isYellow ? 'yellowCard' : isSub ? 'substitution' : 'period',
-      time: typeof det.clock?.value === 'number' ? Math.floor(det.clock.value / 60) : 0,
+      time: clock.time,
+      ...(clock.addedTime !== undefined ? { addedTime: clock.addedTime } : {}),
       isHome: String(det.team?.id ?? '') === String(home.team?.id ?? ''),
       player: scorer ? { name: String(scorer) } : undefined,
       text,
@@ -660,6 +693,94 @@ export function parseEspnLineups(summary: unknown): MatchLineups | null {
   return { home, away };
 }
 
+/**
+ * Substituições do summary ESPN — a fonte que o `details` NÃO traz.
+ * O `details` do summary/scoreboard só lista gols; as substituições
+ * vivem nos `rosters`: cada jogador tem `subbedIn`/`subbedOut` e um
+ * `plays[]` com `{ clock.displayValue, substitution: true }`, e o
+ * substituído traz `subbedOutFor.athlete` (quem entrou). Verificado no
+ * summary real de espn-401915290 (2026-12-08): 9 substituições
+ * (Viking 71', 77', 90'+3 x2; Feyenoord 26', 66', 79' x3) — sem isso
+ * a página dizia "Nenhuma substituição registrada" e um reserva que
+ * entrou (ex.: Diarra, 79') continuava listado no banco.
+ *
+ * Emite UM incidente por substituição, a partir do lado de quem SAIU
+ * (o espelho `subbedIn` é o mesmo lance); sem `subbedOutFor`, casa
+ * com o reserva que entrou no mesmo minuto e lado. Sem `plays` com
+ * minuto (fixture recortado), não há o que emitir — [] honesto.
+ * O id `espn-sub-<id-quem-entrou>-<minuto>` é estável entre polls.
+ */
+export function parseEspnSubstitutions(summary: unknown): Incident[] {
+  const s = summary as {
+    rosters?: Array<{
+      homeAway?: unknown;
+      roster?: Array<{
+        starter?: unknown;
+        athlete?: { id?: unknown; fullName?: unknown; displayName?: unknown };
+        subbedIn?: unknown;
+        subbedOut?: unknown;
+        subbedOutFor?: { athlete?: { id?: unknown; displayName?: unknown } };
+        plays?: Array<{ clock?: { displayValue?: unknown }; substitution?: unknown }>;
+      }>;
+    }>;
+  };
+  const rosters = s?.rosters;
+  if (!Array.isArray(rosters)) return [];
+  const out: Incident[] = [];
+  for (const entry of rosters) {
+    const isHome = String(entry?.homeAway ?? '').toLowerCase() === 'home';
+    const roster = entry?.roster;
+    if (!Array.isArray(roster)) continue;
+    // Reserva que entrou no minuto X, por lado — fallback quando o
+    // `subbedOutFor` do substituído falta. Só vale quando há UM único
+    // reserva entrando naquele minuto (com 2+ no mesmo minuto, ex.:
+    // tripla aos 79', o pareamento por minuto seria adivinhação).
+    const enteredByMinute = new Map<string, Array<{ id?: string; name: string }>>();
+    for (const p of roster) {
+      if (p?.subbedIn !== true) continue;
+      const play = (p.plays ?? []).find((pl) => pl?.substitution === true);
+      if (!play) continue;
+      const clock = parseEspnClock(play.clock);
+      const name = String(p?.athlete?.fullName ?? p?.athlete?.displayName ?? '').trim();
+      if (!name) continue;
+      const key = `${clock.time}+${clock.addedTime ?? 0}`;
+      const list = enteredByMinute.get(key) ?? [];
+      list.push({ id: p?.athlete?.id != null ? String(p.athlete.id) : undefined, name });
+      enteredByMinute.set(key, list);
+    }
+    for (const p of roster) {
+      if (p?.subbedOut !== true) continue;
+      const play = (p.plays ?? []).find((pl) => pl?.substitution === true);
+      if (!play) continue;
+      const clock = parseEspnClock(play.clock);
+      const outAthlete = p?.athlete ?? {};
+      const outName = String(outAthlete.fullName ?? outAthlete.displayName ?? '').trim();
+      if (!outName) continue;
+      const inAthlete = p?.subbedOutFor?.athlete;
+      const inName = String(inAthlete?.displayName ?? '').trim();
+      const candidates = enteredByMinute.get(`${clock.time}+${clock.addedTime ?? 0}`) ?? [];
+      const fallback = candidates.length === 1 ? candidates[0] : undefined;
+      const playerIn = inName
+        ? { ...(inAthlete?.id != null ? { id: String(inAthlete.id) } : {}), name: inName }
+        : fallback;
+      if (!playerIn) continue;
+      out.push({
+        id: `espn-sub-${playerIn.id ?? playerIn.name}-${clock.time}`,
+        type: 'substitution',
+        time: clock.time,
+        ...(clock.addedTime !== undefined ? { addedTime: clock.addedTime } : {}),
+        isHome,
+        playerIn,
+        playerOut: {
+          ...(outAthlete.id != null ? { id: String(outAthlete.id) } : {}),
+          name: outName,
+        },
+      });
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Provider
 // ---------------------------------------------------------------------------
@@ -670,6 +791,12 @@ export function parseEspnLineups(summary: unknown): MatchLineups | null {
  * scoreboard vs. do summary, ou objeto do jogo vs. linha persistida em
  * match_events). Dois lances distintos no mesmo minuto, para jogadores
  * diferentes, não são fundidos.
+ *
+ * A chave usa o jogador que ENTRA na substituição (`playerIn`, ou o
+ * `player` da linha persistida — o `registerIncident` grava o nome de
+ * quem entrou na coluna `player`): sem ele, 3 substituições do mesmo
+ * time no mesmo minuto (ex.: Feyenoord 79' — van Persie, Diarra e
+ * Zechiël) colapsavam numa só, porque a chave era só minuto+tipo+lado.
  */
 export function dedupeIncidents(incidents: Incident[]): Incident[] {
   const seenIds = new Set<string>();
@@ -677,13 +804,74 @@ export function dedupeIncidents(incidents: Incident[]): Incident[] {
   const out: Incident[] = [];
   for (const inc of incidents) {
     const id = String(inc.id ?? '');
-    const key = `${inc.time}|${inc.type}|${inc.isHome ? 'h' : 'a'}|${inc.player?.name ?? ''}`;
+    const who = inc.player?.name ?? inc.playerIn?.name ?? '';
+    const key = `${inc.time}|${inc.type}|${inc.isHome ? 'h' : 'a'}|${who}`;
     if ((id !== '' && seenIds.has(id)) || seenKeys.has(key)) continue;
     if (id !== '') seenIds.add(id);
     seenKeys.add(key);
     out.push(inc);
   }
   return out;
+}
+
+/**
+ * Reconciliação gol x placar — a invariante do detalhe: nunca exibir
+ * um gol que não some no placar.
+ *
+ * Causa real (espn-401915290, 2026-12-08): a ESPN listou por alguns
+ * minutos um 6º detalhe de gol (Diarra, 90'), depois corrigiu o summary
+ * (5 gols, 3x2 — igual ao Sofascore, FT 3-2, sem gol do Diarra; o
+ * Sofascore só tem um `varDecision` 90+6' dele, sem incidente de gol).
+ * O polling já tinha gravado o gol transitório em `match_events`
+ * (`espn-detail-5-5400`) e o merge o servia para sempre — 6 gols
+ * listados contra um placar de 3x2.
+ *
+ * Regra de precedência: a fonte AO VIVO (o summary atual) manda; o
+ * placar é a autoridade do total. Gols acima do placar do lado são
+ * descartados — primeiro os que só existem no histórico persistido
+ * (não estão na fonte atual), do mais recente para o mais antigo; se
+ * a própria fonte trouxer mais gols que o placar, cortam-se os mais
+ * recentes dela também. Sem placar conhecido, nada é cortado.
+ */
+export function reconcileGoalsWithScore(
+  incidents: Incident[],
+  homeScore: number | undefined,
+  awayScore: number | undefined,
+  sourceIds: Set<string>,
+): Incident[] {
+  if (homeScore === undefined || awayScore === undefined) return incidents;
+  const cap = { home: homeScore, away: awayScore };
+  const count = { home: 0, away: 0 };
+  for (const inc of incidents) {
+    if (inc.type !== 'goal') continue;
+    count[inc.isHome ? 'home' : 'away'] += 1;
+  }
+  if (count.home <= cap.home && count.away <= cap.away) return incidents;
+  const drop = new Set<Incident>();
+  for (const side of ['home', 'away'] as const) {
+    let over = count[side] - cap[side];
+    if (over <= 0) continue;
+    const goals = incidents
+      .filter((i) => i.type === 'goal' && (i.isHome ? 'home' : 'away') === side)
+      .sort((a, b) => b.time - a.time || (b.addedTime ?? 0) - (a.addedTime ?? 0));
+    // Primeiro os que só existem no histórico (fora da fonte atual).
+    for (const g of goals) {
+      if (over <= 0) break;
+      if (!sourceIds.has(String(g.id ?? ''))) {
+        drop.add(g);
+        over -= 1;
+      }
+    }
+    // Se a própria fonte excede o placar, cortam-se os mais recentes.
+    for (const g of goals) {
+      if (over <= 0) break;
+      if (!drop.has(g)) {
+        drop.add(g);
+        over -= 1;
+      }
+    }
+  }
+  return incidents.filter((i) => !drop.has(i));
 }
 
 /** Mescla incidentes do objeto do jogo com os persistidos, sem duplicar. */
@@ -722,7 +910,7 @@ export class SofascoreProvider implements SportsDataProvider {
       // vazia seria cacheada (8 s) e servida como "nenhum jogo ao vivo",
       // e a rota /api/live devolveria 200 vazio. Quem chama trata a
       // falha mantendo o último dado bom (ver src/lib/live.ts).
-      const espn = (await requestJson(ESPN_SCOREBOARD, 8_000, ESPN_HEADERS)) as { events?: unknown };
+      const espn = (await requestJson(`${ESPN_SCOREBOARD}?limit=${ESPN_SCOREBOARD_LIMIT}`, 8_000, ESPN_HEADERS)) as { events?: unknown };
       const list = Array.isArray(espn?.events) ? (espn.events as Record<string, unknown>[]) : [];
       return list.map(fromEspn).filter((m) => LIVE_STATUSES.has(m.status));
     });
@@ -768,19 +956,36 @@ export class SofascoreProvider implements SportsDataProvider {
     if (isEspnId(id)) {
       return cached(`incidents:${id}`, TTL.incidents, async () => {
         // ESPN não tem endpoint de incidentes: os lances já vêm no objeto
-        // do jogo (details do scoreboard/summary). O endpoint devolve esses
-        // + os persistidos em match_events (priming do polling), sem
-        // duplicar. Se o Supabase falhar, os do objeto ainda voltam — o
-        // endpoint nunca fica vazio por causa do banco.
+        // do jogo (details do scoreboard/summary) + as substituições dos
+        // rosters do summary. O endpoint devolve esses + os persistidos
+        // em match_events (priming do polling), sem duplicar e
+        // reconciliados com o placar (um gol transitório da fonte, já
+        // corrigido por ela, não sobrevive no histórico — ver
+        // reconcileGoalsWithScore). Se o Supabase falhar, os do objeto
+        // ainda voltam — o endpoint nunca fica vazio por causa do banco.
         const match = await this.match(id).catch(() => null);
         const fromMatch = match?.incidents ?? [];
+        let fromRosters: Incident[] = [];
+        try {
+          const summary = await fetchEspnSummary(id.slice('espn-'.length));
+          fromRosters = parseEspnSubstitutions(summary);
+        } catch (error) {
+          console.warn('[provider] substituições ESPN indisponíveis:', (error as Error).message);
+        }
+        const sourceIds = new Set([...fromMatch, ...fromRosters].map((i) => String(i.id ?? '')));
         let stored: Incident[] = [];
         try {
           stored = await getStoredIncidents(id, match?.homeTeam?.name);
         } catch (error) {
           console.warn('[provider] match_events indisponível:', (error as Error).message);
         }
-        return mergeMatchIncidents(fromMatch, stored);
+        const merged = mergeMatchIncidents([...fromMatch, ...fromRosters], stored);
+        return reconcileGoalsWithScore(
+          merged,
+          match?.homeScore?.current,
+          match?.awayScore?.current,
+          sourceIds,
+        );
       });
     }
     if (!isSofascoreId(id)) return [];
@@ -797,7 +1002,7 @@ export class SofascoreProvider implements SportsDataProvider {
       throw new Error('Data inválida; use AAAA-MM-DD');
     }
     return cached(`calendar:${date}`, TTL.calendar, async () => {
-      const url = `${ESPN_SCOREBOARD}?dates=${date.replaceAll('-', '')}`;
+      const url = `${ESPN_SCOREBOARD}?dates=${date.replaceAll('-', '')}&limit=${ESPN_SCOREBOARD_LIMIT}`;
       // Se o ESPN falhar, PROPAGA o erro em vez de devolver []: lista
       // vazia seria cacheada (60 s) e a rota devolveria 200 vazio — a
       // página mostraria "0 jogos" em todos os dias sem nenhum erro

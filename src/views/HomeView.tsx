@@ -2,19 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getCalendar, getNotes } from '../lib/api';
-import { formatDateLong, greeting, isLive, timeAgo, todayStr } from '../lib/format';
+import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
+import { formatDateLong, greeting, timeAgo, todayStr } from '../lib/format';
 import { buildHomeFeed } from '../lib/home';
 import { weekWindow } from '../lib/dateNav';
-import { loadFollowedTeams } from '../lib/push';
-import { navigate } from '../lib/router';
 import CompetitionChips, { type ChipItem } from '../components/CompetitionChips';
-import DayStrip, { type DayStripDay } from '../components/DayStrip';
-import FeaturedStrip, { buildFeaturedStrip } from '../components/FeaturedStrip';
 import FeedTimeline from '../components/FeedTimeline';
 import LiveHub from '../components/LiveHub';
 import MatchSummaryPanel from '../components/MatchSummaryPanel';
-import TodayNumbers from '../components/TodayNumbers';
-import WeekList from '../components/WeekList';
 import WidgetHeading from '../components/WidgetHeading';
 import { Empty } from '../components/ui';
 
@@ -29,12 +24,24 @@ const CHIP_FILTERS: Record<string, { articleCategory?: Article['category']; note
 };
 
 /**
- * Home v2 (§2): saudação + FeaturedStrip fino + hub v2 (abas de modo,
- * DateNav, pílulas com contagem, grupos v2) + círculos de competição +
- * feed único cronológico + "Navegar por data". O rail (só ≥1280px)
- * tem "Hoje em números", "Plantão", "Competições fixadas" e "Sua
- * semana" (lista hierárquica de 7 dias). Clicar numa linha abre o
- * painel lateral de resumo do jogo.
+ * Home limpa (item 0 — redesign da home, 2026-12-08): a lista de jogos
+ * É a home; todo o resto é apoio e não compete com ela. Um elemento
+ * por função, sem duplicar informação em três lugares:
+ *
+ * - REMOVIDO `FeaturedStrip`: era os mesmos jogos ao vivo do hub,
+ *   espremidos em 3 cartões lado a lado com o terceiro cortado na
+ *   borda — o hub, logo abaixo, já mostra esses jogos com a linha v2.
+ * - REMOVIDO "Sua semana" (`WeekList`): duplicava a faixa de 7 dias
+ *   da DateNav (que já é a navegação por data) com outra contagem.
+ * - REMOVIDO "Hoje em números" (`TodayNumbers`): duplicava as pílulas
+ *   do hub (ao vivo/encerrados/próximos) e o contador do hub.
+ * - REMOVIDA a seção "A rodada segue" (DayStrip no fim da página):
+ *   terceira cópia da faixa semanal — a DateNav do hub já faz isso.
+ *
+ * O que fica, nesta ordem: saudação compacta → hub (abas + DateNav +
+ * pílulas + grupos por liga) → círculos de competição (filtro do
+ * feed) → feed único → rail com "Plantão" e "Competições fixadas".
+ * Linhas v2, painel lateral, DateNav e temas: mantidos.
  */
 export default function HomeView({ live }: { live: Match[] }) {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -45,7 +52,6 @@ export default function HomeView({ live }: { live: Match[] }) {
   const [error, setError] = useState('');
   const [chip, setChip] = useState('todas');
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
-  const followedTeams = useMemo(() => loadFollowedTeams(), []);
 
   // Notícias e notas: carregam uma vez.
   useEffect(() => {
@@ -71,44 +77,26 @@ export default function HomeView({ live }: { live: Match[] }) {
   }, []);
 
   // Calendários da janela de 7 dias centrada na data do hub (contagens
-  // da faixa, pontos do calendário mensal e números de hoje).
+  // da faixa e pontos do calendário mensal). Dia que FALHA mantém o
+  // dado anterior (mergeCalendarMap) — falha não vira "0 jogos" e não
+  // derruba a contagem que a DateNav mostra.
   useEffect(() => {
     let active = true;
     const days = weekWindow(hubDate);
     void Promise.all(
       days.map((d) =>
         getCalendar(d)
-          .then((list) => ({ date: d, list }))
-          .catch(() => ({ date: d, list: [] as Match[] })),
+          .then((list) => ({ date: d, matches: list, ok: true as const }))
+          .catch(() => ({ date: d, matches: [] as Match[], ok: false as const })),
       ),
     ).then((results) => {
       if (!active) return;
-      const map: Record<string, Match[]> = {};
-      for (const r of results) map[r.date] = r.list;
-      setWeekMaps(map);
+      setWeekMaps((prev) => (Object.keys(prev).length === 0 ? buildCalendarMap(results) : mergeCalendarMap(prev, results)));
     });
     return () => {
       active = false;
     };
   }, [hubDate]);
-
-  const stripDays: DayStripDay[] = useMemo(
-    () =>
-      weekWindow(hubDate).map((date) => {
-        const list = weekMaps[date];
-        return { date, count: list ? list.length : undefined, hasLive: list ? list.some(isLive) : false };
-      }),
-    [hubDate, weekMaps],
-  );
-
-  const todayMatches = weekMaps[todayStr()] ?? [];
-  const featured = useMemo(() => buildFeaturedStrip(live, todayMatches), [live, todayMatches]);
-  const followedToday = useMemo(
-    () =>
-      todayMatches.filter((m) => followedTeams.includes(m.homeTeam?.name ?? '') || followedTeams.includes(m.awayTeam?.name ?? ''))
-        .length,
-    [todayMatches, followedTeams],
-  );
 
   // Círculos de competição: só competições com conteúdo real.
   const chipItems: ChipItem[] = useMemo(() => {
@@ -164,10 +152,7 @@ export default function HomeView({ live }: { live: Match[] }) {
           </p>
         )}
 
-        {/* Faixa fina de destaques: ao vivo primeiro, depois os próximos de hoje. */}
-        <FeaturedStrip matches={featured} onOpen={setSelectedMatch} />
-
-        {/* LIVE HUB v2 — primeiro e maior: o placar é o conteúdo principal. */}
+        {/* LIVE HUB v2 — primeiro e maior: a lista de jogos é a home. */}
         <LiveHub live={live} hubDate={hubDate} onHubDateChange={setHubDate} weekMaps={weekMaps} onOpenMatch={setSelectedMatch} />
 
         {/* Fileira de círculos de competição (Eventbrite). */}
@@ -205,33 +190,12 @@ export default function HomeView({ live }: { live: Match[] }) {
             </a>
           </div>
         </section>
-
-        {/* Navegar por data (Todoist): faixa de 7 dias → calendário. */}
-        <section className="home-days" aria-label="Navegar por data">
-          <WidgetHeading eyebrow="Navegar por data" title="A rodada segue" />
-          <DayStrip days={stripDays} selected={hubDate} onSelect={(date) => navigate(`/calendario?data=${date}`)} />
-        </section>
       </div>
 
-      {/* Rail direito de widgets (só ≥1280px, sticky). */}
+      {/* Rail direito de widgets (só ≥1280px, sticky): só apoio — Plantão
+          e Competições fixadas. "Hoje em números" e "Sua semana" saíram
+          (item 0): duplicavam pílulas/contador do hub e a faixa da DateNav. */}
       <aside className="home-rail" aria-label="Widgets">
-        <section className="widget">
-          <WidgetHeading eyebrow="Hoje" title="Hoje em números" />
-          <TodayNumbers
-            liveNow={live.length}
-            todayTotal={weekMaps[todayStr()] ? weekMaps[todayStr()].length : undefined}
-            followedToday={followedToday}
-          />
-        </section>
-
-        <section className="widget">
-          <WidgetHeading eyebrow="Próximos jogos" title="Sua semana" />
-          <WeekList
-            days={stripDays.map((d) => ({ date: d.date, count: d.count, hasLive: d.hasLive }))}
-            onSelect={(date) => navigate(`/calendario?data=${date}`)}
-          />
-        </section>
-
         <section className="widget">
           <WidgetHeading eyebrow="Direto ao ponto" title="Plantão" linkHref="/notas" linkLabel="Mais notas" />
           {notes.length === 0 ? (

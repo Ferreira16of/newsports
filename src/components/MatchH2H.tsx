@@ -1,5 +1,5 @@
 import type { SofaH2HEvent } from '../lib/sofascore';
-import { normalizeTeamName } from '../lib/sofascore';
+import { teamNamesCompatible } from '../lib/sofascore';
 
 /**
  * Confrontos anteriores (§11.6): lista dos jogos entre os dois times,
@@ -28,12 +28,14 @@ export default function MatchH2H({
 }) {
   if (events.length === 0) return null;
   const sorted = [...events].sort((a, b) => b.startTimestamp - a.startTimestamp).slice(0, 5);
+  // O nome do H2H ("Feyenoord") nem sempre é o nome ESPN ("Feyenoord
+  // Rotterdam"): a comparação aceita o prefixo com fronteira de palavra.
   const isHome = (name: string) =>
-    normalizeTeamName(name) === normalizeTeamName(homeName) ||
-    (homeShort ? normalizeTeamName(name) === normalizeTeamName(homeShort) : false);
+    teamNamesCompatible(name, homeName) ||
+    (homeShort ? teamNamesCompatible(name, homeShort) : false);
   const isAway = (name: string) =>
-    normalizeTeamName(name) === normalizeTeamName(awayName) ||
-    (awayShort ? normalizeTeamName(name) === normalizeTeamName(awayShort) : false);
+    teamNamesCompatible(name, awayName) ||
+    (awayShort ? teamNamesCompatible(name, awayShort) : false);
   let homeWins = 0;
   let draws = 0;
   let awayWins = 0;

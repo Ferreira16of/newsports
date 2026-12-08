@@ -8,6 +8,7 @@ import { ARTICLE_BODY_CSS, renderBody } from '../lib/articleBody';
 import EditorRail, { type EditorField } from '../components/EditorRail';
 import EditorInfoRail from '../components/EditorInfoRail';
 import ManageTable from '../components/ManageTable';
+import BrandLogo from '../components/BrandLogo';
 
 type Mode = 'article' | 'note' | 'manage';
 
@@ -285,7 +286,7 @@ export default function AdminView() {
   if (!token) {
     return (
       <div className="admin-login">
-        <img className="login-logo" src="/logo-ns.svg" alt="New Sports" />
+        <BrandLogo height={72} className="login-logo" />
         <h1>Redação</h1>
         <p>
           Acesso restrito à equipe do New Sports. Informe o token de administração

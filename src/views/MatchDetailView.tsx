@@ -16,7 +16,7 @@ import {
 import type { Incident, Match, MatchLineups, MatchStats } from '../types';
 import { followPushMatch, getCalendar, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics, errorMessage } from '../lib/api';
 import { formatDateTime, isFinished, isLive, isScheduled } from '../lib/format';
-import { countIncidentsByType, selectRoundMatches, canShowPitch, type IncidentFilter } from '../lib/match';
+import { countIncidentsByType, matchUpdatedLabel, selectRoundMatches, canShowPitch, type IncidentFilter } from '../lib/match';
 import { enrichLineupsWithSofaPhotos, mergeIncidents, useSofascoreEnrichment } from '../lib/sofascore';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import EmptyState from '../components/EmptyState';
@@ -142,10 +142,18 @@ export default function MatchDetailView({ id }: { id: string }) {
 
   useEffect(() => {
     void fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // Polling só enquanto o jogo está ao vivo: encerrado e agendado não
+  // mudam sozinhos — refetch a cada 15s neles seria tráfego à toa e o
+  // texto "atualiza sozinho" seria mentira (item 7).
+  useEffect(() => {
+    if (match && !isLive(match)) return;
     const timer = window.setInterval(fetchData, 15000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, match?.status]);
 
   const toggleFollow = async () => {
     const next = !followed;
@@ -359,7 +367,7 @@ export default function MatchDetailView({ id }: { id: string }) {
               </>
             )}
             {lastUpdated && (
-              <p className="match-updated">Atualizado às {lastUpdated} · atualiza sozinho a cada 15 s</p>
+              <p className="match-updated">{matchUpdatedLabel(match, lastUpdated)}</p>
             )}
           </section>
 
@@ -448,6 +456,7 @@ export default function MatchDetailView({ id }: { id: string }) {
                   lineups={displayLineups}
                   side={lineupSide}
                   onSideChange={setLineupSide}
+                  incidents={displayIncidents}
                 />
               )}
             </>

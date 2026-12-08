@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { Trophy } from 'lucide-react';
 import type { Incident, Match } from '../types';
 import { isLive, isScheduled, score, statusLabel } from '../lib/format';
+import { surnameOf } from '../lib/match';
 import { TeamLogo, competitionColor } from './ui';
 
 /**
@@ -39,10 +40,17 @@ export default function ScoreHeader({ match, incidents = [] }: { match: Match; i
   const short = (name?: string) => (name ?? '').split(/\s+/).slice(0, 2).join(' ');
   // Gols em texto cinza sob o placar (§5.2, Flashscore): "23' Nome ·
   // 67' Nome". Só com dado real de incidente — sem gols, sem linha.
+  // Sobrenome (não o nome completo): a linha de 6 gols cabia cortada
+  // ("86' L...") — com sobrenome ela quebra em 2 linhas limpas.
   const goalLines = incidents
     .filter((i) => i.type === 'goal')
     .sort((a, b) => a.time - b.time || (a.addedTime ?? 0) - (b.addedTime ?? 0))
-    .map((g) => `${g.time}'${g.addedTime ? `+${g.addedTime}` : ''} ${g.player?.name ?? (g.isHome ? match.homeTeam?.name : match.awayTeam?.name) ?? ''}`);
+    .map((g) => {
+      const name = g.player?.name
+        ? surnameOf(g.player.name)
+        : (g.isHome ? match.homeTeam?.name : match.awayTeam?.name) ?? '';
+      return `${g.time}'${g.addedTime ? `+${g.addedTime}` : ''} ${name}`;
+    });
 
   return (
     <div className="score-header">

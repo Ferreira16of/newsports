@@ -3,6 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { dateNavLabel, dayGroupLabel, monthGrid, weekWindow } from './dateNav.js';
+import { formatMonthYear } from './format.js';
 
 describe('monthGrid', () => {
   it('grade 6x7 começando no domingo, com os dias fora do mês marcados', () => {
@@ -52,5 +53,12 @@ describe('weekWindow / dayGroupLabel', () => {
     const today = new Date();
     const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     assert.ok(dayGroupLabel(iso).includes('· Hoje ·'));
+  });
+});
+
+describe('formatMonthYear — só o mês com inicial maiúscula (item 7)', () => {
+  it('"dezembro de 2026", não "Dezembro De 2026"', () => {
+    assert.equal(formatMonthYear(2026, 11), 'Dezembro de 2026');
+    assert.equal(formatMonthYear(2027, 0), 'Janeiro de 2027');
   });
 });

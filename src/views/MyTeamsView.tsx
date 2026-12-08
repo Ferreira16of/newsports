@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bell, BellOff, LogOut, Plus, Search, Send } from 'lucide-react';
 import type { Match, UserNotificationPreferences } from '../types';
 import { errorMessage, followPushTeam, getAdminToken, getCalendar, sendTestPush } from '../lib/api';
-import { todayStr } from '../lib/format';
+import { isLive, todayStr } from '../lib/format';
+import { mergeMatches } from '../lib/counts';
 import { PUSH_PREFS_KEY } from '../lib/push';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -118,11 +119,7 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
   // "Hoje" = calendário de hoje + ao vivo do App (prop), sem duplicar
   // por id. Como a prop muda a cada refresh do App, a mescla é um
   // useMemo: a seção acompanha o mesmo ao vivo da sidebar sem fetch.
-  const dayMatches = useMemo(() => {
-    const byId = new Map<string, Match>();
-    for (const m of [...live, ...calToday]) byId.set(String(m.id), m);
-    return Array.from(byId.values());
-  }, [live, calToday]);
+  const dayMatches = useMemo(() => mergeMatches(calToday, live), [live, calToday]);
 
   // Sino da top bar → aba Atividade (hash #notificacoes).
   useEffect(() => {
@@ -400,8 +397,8 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
             <section className="settings-today" aria-label="Jogos de hoje dos seus times">
               <WidgetHeading eyebrow="Hoje" title={`Jogos dos seus times${loadingDay ? '' : ` (${followedDayMatches.length})`}`} />
               <TodayNumbers
-                liveNow={followedDayMatches.filter((m) => live.some((l) => String(l.id) === String(m.id))).length}
-                todayTotal={loadingDay ? undefined : calToday.length}
+                liveNow={loadingDay ? undefined : followedDayMatches.filter(isLive).length}
+                todayTotal={loadingDay ? undefined : dayMatches.length}
                 followedToday={loadingDay ? undefined : followedDayMatches.length}
               />
               {loadingDay ? (

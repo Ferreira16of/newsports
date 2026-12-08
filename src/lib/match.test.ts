@@ -9,12 +9,18 @@ import {
   canShowPitch,
   countByStatus,
   deriveFormation,
+  goalsMatchScore,
   groupByTournament,
+  matchUpdatedLabel,
   layoutPitchPlayers,
+  periodEndScore,
+  periodOfIncident,
   playerInitials,
   playerPhotoUrl,
   playerPhotoUrls,
+  runningScoresAfterGoals,
   sofaPlayerImageUrl,
+  splitBenchByEntered,
   surnameOf,
 } from './match.js';
 
@@ -189,5 +195,103 @@ describe('playerPhotoUrls — cadeia ESPN → Sofascore → iniciais (§11.6)', 
     assert.deepEqual(playerPhotoUrls({ id: 'espn-home-0', name: 'Jogador', number: 0, position: 'SUB' }), []);
     assert.equal(sofaPlayerImageUrl('abc'), null);
     assert.equal(sofaPlayerImageUrl(undefined), null);
+  });
+});
+
+describe('matchUpdatedLabel — texto honesto por estado (item 7)', () => {
+  const mk = (status: Match['status']): Match => ({
+    id: '1',
+    externalId: '1',
+    tournament: { id: '1', name: 'Futebol' },
+    status,
+    statusText: status,
+    startTimestamp: 1796749200,
+    homeTeam: { id: '1', name: 'Time A' },
+    awayTeam: { id: '2', name: 'Time B' },
+    homeScore: { current: 0 },
+    awayScore: { current: 0 },
+    incidents: [],
+  });
+  it('ao vivo promete atualização a cada 15 s', () => {
+    assert.equal(matchUpdatedLabel(mk('inprogress'), '10:00:00'), 'Atualizado às 10:00:00 · atualiza sozinho a cada 15 s');
+  });
+  it('encerrado NÃO promete atualização automática', () => {
+    const label = matchUpdatedLabel(mk('finished'), '10:00:00');
+    assert.ok(label.includes('partida encerrada'));
+    assert.ok(label.includes('sem atualização automática'));
+    assert.ok(!label.includes('15 s'));
+  });
+  it('agendado NÃO promete atualização automática', () => {
+    const label = matchUpdatedLabel(mk('notstarted'), '10:00:00');
+    assert.ok(label.includes('partida agendada'));
+    assert.ok(label.includes('sem atualização automática'));
+    assert.ok(!label.includes('15 s'));
+  });
+});
+
+describe('placar por período a partir dos lances reais (item 1)', () => {
+  // Viking 3x2 Feyenoord, minutos ESPN (displayValue): 13', 19', 25',
+  // 77', 87' — 1º tempo 2x1, final 3x2.
+  const goals = [
+    { id: 'g1', type: 'goal' as const, time: 13, isHome: true, player: { name: 'Kristoffer Askildsen' } },
+    { id: 'g2', type: 'goal' as const, time: 19, isHome: true, player: { name: 'Peter Christiansen' } },
+    { id: 'g3', type: 'goal' as const, time: 25, isHome: false, player: { name: 'Givairo Read' } },
+    { id: 'g4', type: 'goal' as const, time: 77, isHome: true, player: { name: 'Gianni Stensness' } },
+    { id: 'g5', type: 'goal' as const, time: 87, isHome: false, player: { name: 'Luciano Valente' } },
+  ];
+
+  it('periodOfIncident: 45\' é 1º tempo; 46\' é 2º; 90\'+3 continua 2º tempo', () => {
+    assert.equal(periodOfIncident(45), '1º tempo');
+    assert.equal(periodOfIncident(46), '2º tempo');
+    assert.equal(periodOfIncident(90), '2º tempo');
+    assert.equal(periodOfIncident(91), 'Prorrogação');
+  });
+
+  it('goalsMatchScore: 5 gols casam com 3x2; com o gol fantasma (6º), não', () => {
+    assert.equal(goalsMatchScore(goals, 3, 2), true);
+    const ghost = { id: 'g6', type: 'goal' as const, time: 90, isHome: false, player: { name: 'Gaoussou Diarra' } };
+    assert.equal(goalsMatchScore([...goals, ghost], 3, 2), false);
+    assert.equal(goalsMatchScore(goals, undefined, 2), false);
+  });
+
+  it('periodEndScore: 1º tempo 2x1, 2º tempo 3x2', () => {
+    assert.deepEqual(periodEndScore(goals, '1º tempo'), [2, 1]);
+    assert.deepEqual(periodEndScore(goals, '2º tempo'), [3, 2]);
+  });
+
+  it('runningScoresAfterGoals: o selo de cada gol (1x0, 2x0, 2x1, 3x1, 3x2)', () => {
+    const running = runningScoresAfterGoals(goals);
+    assert.deepEqual(running.map((r) => `${r.home}x${r.away}`), ['1x0', '2x0', '2x1', '3x1', '3x2']);
+  });
+});
+
+describe('splitBenchByEntered — quem entrou sai do banco (item 1)', () => {
+  const bench: LineupPlayer[] = [
+    { id: '402344', name: 'Gaoussou Diarra', number: 27, position: 'A' },
+    { id: '415052', name: 'Shaqueel Van Persie', number: 49, position: 'A' },
+    { id: '332362', name: 'Gonçalo Borges', number: 11, position: 'M' },
+  ];
+  const incidents = [
+    { id: 's1', type: 'substitution' as const, time: 79, isHome: false, playerIn: { name: 'Gaoussou Diarra' }, playerOut: { name: 'Jerayno Schaken' } },
+    { id: 's2', type: 'substitution' as const, time: 79, isHome: false, playerIn: { name: 'Shaqueel Van Persie' }, playerOut: { name: 'Nacho Ferri' } },
+  ];
+
+  it('Diarra e van Persie (79\') vão para "entraram"; Borges fica no banco', () => {
+    const { entered, unused } = splitBenchByEntered(bench, incidents, false);
+    assert.deepEqual(entered.map((e) => e.player.name), ['Gaoussou Diarra', 'Shaqueel Van Persie']);
+    assert.equal(entered[0].minute, 79);
+    assert.deepEqual(unused.map((p) => p.name), ['Gonçalo Borges']);
+  });
+
+  it('sem substituições registradas, o banco volta intacto', () => {
+    const { entered, unused } = splitBenchByEntered(bench, [], false);
+    assert.equal(entered.length, 0);
+    assert.equal(unused.length, 3);
+  });
+
+  it('substituição do outro time não tira ninguém deste banco', () => {
+    const homeSub = [{ id: 's9', type: 'substitution' as const, time: 71, isHome: true, playerIn: { name: 'Gaoussou Diarra' }, playerOut: { name: 'Alguém' } }];
+    const { entered } = splitBenchByEntered(bench, homeSub, false);
+    assert.equal(entered.length, 0);
   });
 });

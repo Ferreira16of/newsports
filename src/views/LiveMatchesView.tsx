@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, List, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
 import type { Incident, Match } from '../types';
 import { getCalendar, getMatchIncidents } from '../lib/api';
+import { buildCalendarMap, mergeCalendarMap } from '../lib/calendar';
+import { dayCounts, mergeMatches } from '../lib/counts';
 import { isFinished, isLive, isScheduled, shiftDate, todayStr, updatedAgoLabel } from '../lib/format';
-import { countByStatus, groupByTournament } from '../lib/match';
+import { groupByTournament } from '../lib/match';
 import { weekWindow } from '../lib/dateNav';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
 import { Empty, SkeletonRow } from '../components/ui';
@@ -97,29 +99,29 @@ export default function LiveMatchesView({
     void Promise.all(
       days.map((d) =>
         getCalendar(d)
-          .then((list) => ({ date: d, list }))
-          .catch(() => ({ date: d, list: [] as Match[] })),
+          .then((list) => ({ date: d, matches: list, ok: true as const }))
+          .catch(() => ({ date: d, matches: [] as Match[], ok: false as const })),
       ),
     ).then((results) => {
       if (!active) return;
-      const map: Record<string, Match[]> = {};
-      for (const r of results) map[r.date] = r.list;
-      setWeekMaps(map);
+      setWeekMaps((prev) => (Object.keys(prev).length === 0 ? buildCalendarMap(results) : mergeCalendarMap(prev, results)));
     });
     return () => {
       active = false;
     };
   }, [hubDate]);
 
+  // Mesma mescla por IDENTIDADE do hub (lib/counts): o mesmo jogo
+  // ESPN + Sofascore contava duas vezes no total. Sem dado nenhum
+  // ainda, as pílulas mostram "—" (nunca 0 inventado no carregamento).
   const merged = useMemo(() => {
     if (hubDate !== todayStr()) return dayMatches;
-    const byId = new Map<string, Match>();
-    for (const m of dayMatches) byId.set(String(m.id), m);
-    for (const m of live) byId.set(String(m.id), m);
-    return Array.from(byId.values());
+    return mergeMatches(dayMatches, live);
   }, [dayMatches, live, hubDate]);
 
-  const counts = useMemo(() => countByStatus(merged), [merged]);
+  const counts = useMemo(() => dayCounts(merged), [merged]);
+  const countsUnknown = loading && dayMatches.length === 0 && merged.length === 0;
+  const pillCount = (n: number) => (countsUnknown ? '—' : n);
 
   // Vista Linha do tempo: eventos de todos os jogos ao vivo num feed único.
   useEffect(() => {
@@ -238,7 +240,7 @@ export default function LiveMatchesView({
         {/* Toolbar compacta fixa sob a top bar. */}
         <div className="live-toolbar">
           <span className="live-pill">
-            <i /> AO VIVO · {live.length} {live.length === 1 ? 'jogo' : 'jogos'}
+            <i /> {loading && live.length === 0 ? 'AO VIVO · Carregando…' : `AO VIVO · ${live.length} ${live.length === 1 ? 'jogo' : 'jogos'}`}
           </span>
           <span className="live-toolbar-updated">{updatedAgoLabel(lastUpdated, now)}</span>
           <button
@@ -283,7 +285,7 @@ export default function LiveMatchesView({
             aria-pressed={statusFilter === 'live'}
           >
             <span className="status-dot" aria-hidden="true" />
-            Ao vivo <span className="status-count">{counts.live}</span>
+            Ao vivo <span className="status-count">{pillCount(counts.live)}</span>
           </button>
           <button
             type="button"
@@ -291,7 +293,7 @@ export default function LiveMatchesView({
             onClick={() => setStatusFilter(statusFilter === 'finished' ? 'all' : 'finished')}
             aria-pressed={statusFilter === 'finished'}
           >
-            Encerrados <span className="status-count">{counts.finished}</span>
+            Encerrados <span className="status-count">{pillCount(counts.finished)}</span>
           </button>
           <button
             type="button"
@@ -299,7 +301,7 @@ export default function LiveMatchesView({
             onClick={() => setStatusFilter(statusFilter === 'upcoming' ? 'all' : 'upcoming')}
             aria-pressed={statusFilter === 'upcoming'}
           >
-            Próximos <span className="status-count">{counts.scheduled}</span>
+            Próximos <span className="status-count">{pillCount(counts.scheduled)}</span>
           </button>
         </div>
 

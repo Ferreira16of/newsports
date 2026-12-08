@@ -1,4 +1,4 @@
-import type { MatchLineups } from '../types';
+import type { Incident, MatchLineups } from '../types';
 import LineupCard from './LineupCard';
 
 /**
@@ -6,7 +6,8 @@ import LineupCard from './LineupCard';
  * os 2 LineupCards lado a lado quando o container tem ≥ 640px
  * (container query em .match-lineups-band), um time por vez no
  * mobile via segmented Mandante/Visitante. A contagem de titulares
- * vive no título da seção, na view.
+ * vive no título da seção, na view. Os incidentes descem para os
+ * cards dividirem o banco (quem entrou em campo x quem ficou).
  */
 export default function LineupComparison({
   homeName,
@@ -16,6 +17,7 @@ export default function LineupComparison({
   lineups,
   side,
   onSideChange,
+  incidents = [],
 }: {
   homeName: string;
   awayName: string;
@@ -24,6 +26,7 @@ export default function LineupComparison({
   lineups: MatchLineups;
   side: 'home' | 'away';
   onSideChange: (side: 'home' | 'away') => void;
+  incidents?: Incident[];
 }) {
   return (
     <>
@@ -47,10 +50,10 @@ export default function LineupComparison({
       </div>
       <div className={`lineup-cards ${side === 'home' ? 'show-home' : 'show-away'}`}>
         <div className="lineup-side home">
-          <LineupCard title={homeName} logo={homeLogo} side={lineups.home} />
+          <LineupCard title={homeName} logo={homeLogo} side={lineups.home} incidents={incidents} isHome />
         </div>
         <div className="lineup-side away">
-          <LineupCard title={awayName} logo={awayLogo} side={lineups.away} />
+          <LineupCard title={awayName} logo={awayLogo} side={lineups.away} incidents={incidents} isHome={false} />
         </div>
       </div>
     </>

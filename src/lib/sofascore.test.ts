@@ -12,9 +12,13 @@ import {
   parseSofaStatistics,
   resolveSofascoreEventId,
   sofaFetch,
+  teamNamesCompatible,
 } from './sofascore';
 
-/** Jogo de exemplo validado na investigação: espn-401915290 ↔ 16939023. */
+/** Jogo de exemplo validado na investigação: espn-401915290 ↔ 16939023.
+ * shortName 'FEY' é o valor REAL da API (fromEspn prefere a
+ * abbreviation); o casamento precisa resolver mesmo assim, pelo
+ * prefixo "Feyenoord" x "Feyenoord Rotterdam". */
 function vikingFeyenoord(): Match {
   return {
     id: 'espn-401915290',
@@ -26,7 +30,7 @@ function vikingFeyenoord(): Match {
     startTimestamp: 1796751900,
     minute: "19'",
     homeTeam: { id: '510', name: 'Viking FK', shortName: 'VFK' },
-    awayTeam: { id: '142', name: 'Feyenoord Rotterdam', shortName: 'Feyenoord' },
+    awayTeam: { id: '142', name: 'Feyenoord Rotterdam', shortName: 'FEY' },
     homeScore: { current: 2 },
     awayScore: { current: 0 },
   };
@@ -37,6 +41,16 @@ describe('normalizeTeamName', () => {
     assert.equal(normalizeTeamName('São Paulo FC'), 'sao paulo fc');
     assert.equal(normalizeTeamName('  Viking   FK '), 'viking fk');
     assert.equal(normalizeTeamName(undefined), '');
+  });
+});
+
+describe('teamNamesCompatible — prefixo com fronteira de palavra (item 5)', () => {
+  it('"Feyenoord" casa com "Feyenoord Rotterdam"; a sigla "FEY" não casa', () => {
+    assert.equal(teamNamesCompatible('Feyenoord', 'Feyenoord Rotterdam'), true);
+    assert.equal(teamNamesCompatible('Feyenoord Rotterdam', 'Feyenoord'), true);
+    assert.equal(teamNamesCompatible('FEY', 'Feyenoord'), false);
+    assert.equal(teamNamesCompatible('Viking FK', 'Viking FK'), true);
+    assert.equal(teamNamesCompatible('São Paulo', 'Sao Paulo FC'), true);
   });
 });
 
@@ -163,6 +177,19 @@ describe('parseSofaIncidents', () => {
     assert.deepEqual(parseSofaIncidents([]), []);
     assert.deepEqual(parseSofaIncidents({ incidents: [] }), []);
   });
+
+  it('varDecision vira period (nunca gol): o VAR do Diarra aos 90\'+6 não é lance de gol', () => {
+    // Caso real espn-401915290: o Sofascore traz um varDecision
+    // (incidentClass "goalAwarded", Diarra, 90'+6) SEM incidente de gol
+    // dele — e o placar final é 3-2. Sem semântica confiável para
+    // exibir ("gol validado" contradiz o placar), ele some como os
+    // marcadores de período; a timeline nunca o mostra como gol.
+    const parsed = parseSofaIncidents([
+      { id: 109656, incidentType: 'varDecision', incidentClass: 'goalAwarded', time: 90, addedTime: 6, isHome: false, player: { name: 'Gaoussou Diarra' } },
+    ]);
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].type, 'period');
+  });
 });
 
 describe('parseSofaH2H', () => {
@@ -225,6 +252,28 @@ describe('mergeIncidents', () => {
     assert.equal(merged.length, 2);
     assert.equal(merged[1].type, 'yellowCard');
   });
+
+  it('±1\' entre fontes: o mesmo gol (ESPN 24\' x Sofascore 25\' do Read) vira um só', () => {
+    const espn = [
+      { id: 'e1', type: 'goal' as const, time: 24, isHome: false, player: { name: 'Givairo Read' } },
+    ];
+    const sofa = [
+      { id: 9, type: 'goal' as const, time: 25, isHome: false, player: { name: 'Givairo Read' }, homeScore: 2, awayScore: 1 },
+    ];
+    const merged = mergeIncidents(espn, sofa);
+    assert.equal(merged.length, 1);
+    // O placar corrido do Sofascore é copiado para o lance mantido.
+    assert.equal(merged[0].homeScore, 2);
+    assert.equal(merged[0].awayScore, 1);
+  });
+
+  it('dois gols do mesmo jogador com 1\' de diferença NA MESMA fonte continuam sendo dois', () => {
+    const espn = [
+      { id: 'e1', type: 'goal' as const, time: 24, isHome: false, player: { name: 'Givairo Read' } },
+      { id: 'e2', type: 'goal' as const, time: 25, isHome: false, player: { name: 'Givairo Read' } },
+    ];
+    assert.equal(mergeIncidents(espn, []).length, 2);
+  });
 });
 
 describe('resolveSofascoreEventId — mapeamento por IDs (fetch mockado)', () => {
@@ -266,6 +315,18 @@ describe('resolveSofascoreEventId — mapeamento por IDs (fetch mockado)', () =>
   it('casa por times + timestamp + torneio e ignora o homônimo (Viking FK II)', async () => {
     mockFetch(() => liveList);
     const id = await resolveSofascoreEventId(vikingFeyenoord());
+    assert.equal(id, 16939023);
+  });
+
+  it('resolve com o shortName REAL da API (FEY): "Feyenoord" casa por prefixo (item 5)', async () => {
+    // Regressão: o fixture antigo usava shortName 'Feyenoord' e o
+    // teste passava; a API real traz 'FEY' (abbreviation) e o
+    // casamento falhava — o enriquecimento inteiro caía (sem grupos,
+    // sem H2H, sem fotos Sofascore, sem substituições do Sofascore).
+    mockFetch(() => liveList);
+    const match = vikingFeyenoord();
+    assert.equal(match.awayTeam.shortName, 'FEY');
+    const id = await resolveSofascoreEventId(match);
     assert.equal(id, 16939023);
   });
 

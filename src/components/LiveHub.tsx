@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { Match } from '../types';
 import { getCalendar } from '../lib/api';
+import { mergeCalendarMap } from '../lib/calendar';
+import { dayCounts, mergeMatches } from '../lib/counts';
 import { isLive, shiftDate, todayStr } from '../lib/format';
-import { countByStatus, groupByTournament } from '../lib/match';
+import { groupByTournament } from '../lib/match';
 import { weekWindow } from '../lib/dateNav';
 import { loadFollowedTeams } from '../lib/push';
 import { Empty } from './ui';
@@ -21,14 +23,24 @@ const MODES: Array<{ key: HubMode; label: string }> = [
   { key: 'competitions', label: 'Competições' },
 ];
 
-const FLAT_LIMIT = 10;
-
 /**
  * Hub de placares v2 (§2): abas de modo Todos/Favoritos/Competições,
  * DateNav (setas + "Hoje" + calendário mensal + faixa de 7 dias),
  * pílulas de estado com contagem, grupos por competição v2 com
  * "mostrados/total" e "Ver mais". O segmented Ao vivo/Hoje/Amanhã
  * morreu — a data agora é navegada. A linha abre o painel lateral.
+ *
+ * TODOS os modos agrupam por liga (item 2): o modo "Todos" era uma
+ * lista plana sem cabeçalho de liga nem "mostrados/total" — agora
+ * usa os mesmos grupos do modo "Competições". A diferença entre os
+ * modos é só o RECORTE (todos os jogos / só os seguidos / todos
+ * agrupados), não a forma de exibir.
+ *
+ * Contagens (item 4): o dia é a mescla do calendário com o ao vivo
+ * do App por IDENTIDADE do jogo (lib/counts), não por id de fonte —
+ * o mesmo jogo ESPN + Sofascore contava duas vezes no total e zero
+ * no ao vivo de /meus-times. As pílulas mostram "—" enquanto não há
+ * dado nenhum (nunca 0 inventado no carregamento).
  */
 export default function LiveHub({
   live,
@@ -48,18 +60,17 @@ export default function LiveHub({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [dayMatches, setDayMatches] = useState<Match[]>(() => weekMaps[hubDate] ?? []);
   const [loading, setLoading] = useState(false);
-  const [flatExpanded, setFlatExpanded] = useState(false);
   const followedTeams = useMemo(() => loadFollowedTeams(), []);
 
-  // Jogos do dia selecionado, com refresh a cada 15s. O ao vivo do App
-  // (única fonte de verdade) é mesclado por id quando o dia é hoje.
+  // Jogos do dia selecionado, com refresh a cada 15s. Falha NÃO zera:
+  // mantém o último dado bom (mergeCalendarMap) em vez de virar "0 jogos".
   useEffect(() => {
     let active = true;
     const load = async () => {
       try {
         const list = await getCalendar(hubDate);
         if (!active) return;
-        setDayMatches(list);
+        setDayMatches((prev) => mergeCalendarMap({ [hubDate]: prev }, [{ date: hubDate, matches: list, ok: true }])[hubDate]);
       } catch {
         /* mantém o último dado bom */
       } finally {
@@ -75,15 +86,21 @@ export default function LiveHub({
     };
   }, [hubDate]);
 
+  // A janela de 7 dias da home pode trazer o dia antes do fetch próprio.
+  useEffect(() => {
+    const list = weekMaps[hubDate];
+    if (list) setDayMatches((prev) => (prev.length === 0 ? list : prev));
+  }, [hubDate, weekMaps]);
+
   const merged = useMemo(() => {
     if (hubDate !== todayStr()) return dayMatches;
-    const byId = new Map<string, Match>();
-    for (const m of dayMatches) byId.set(String(m.id), m);
-    for (const m of live) byId.set(String(m.id), m);
-    return Array.from(byId.values());
+    return mergeMatches(dayMatches, live);
   }, [dayMatches, live, hubDate]);
 
-  const counts = useMemo(() => countByStatus(merged), [merged]);
+  const counts = useMemo(() => dayCounts(merged), [merged]);
+  // Sem dado nenhum ainda (primeiro carregamento): pílulas e contador
+  // mostram esqueleto/"—", nunca 0 — 0 é dado real, não estado inicial.
+  const countsUnknown = loading && merged.length === 0;
 
   const filtered = useMemo(() => {
     let list = merged;
@@ -127,7 +144,7 @@ export default function LiveHub({
     return out;
   }, [weekMaps, followedTeams]);
 
-  const flatVisible = flatExpanded ? filtered : filtered.slice(0, FLAT_LIMIT);
+  const pillCount = (n: number) => (countsUnknown ? '—' : n);
 
   return (
     <section className="live-hub" aria-label="Placares">
@@ -147,7 +164,7 @@ export default function LiveHub({
           ))}
         </div>
         <span className="live-hub-count">
-          {loading ? 'Carregando…' : `${merged.length} ${merged.length === 1 ? 'jogo' : 'jogos'}`}
+          {countsUnknown ? 'Carregando…' : `${merged.length} ${merged.length === 1 ? 'jogo' : 'jogos'}`}
         </span>
       </div>
 
@@ -168,7 +185,7 @@ export default function LiveHub({
           aria-pressed={statusFilter === 'live'}
         >
           <span className="status-dot" aria-hidden="true" />
-          Ao vivo <span className="status-count">{counts.live}</span>
+          Ao vivo <span className="status-count">{pillCount(counts.live)}</span>
         </button>
         <button
           type="button"
@@ -176,7 +193,7 @@ export default function LiveHub({
           onClick={() => setStatusFilter(statusFilter === 'finished' ? 'all' : 'finished')}
           aria-pressed={statusFilter === 'finished'}
         >
-          Encerrados <span className="status-count">{counts.finished}</span>
+          Encerrados <span className="status-count">{pillCount(counts.finished)}</span>
         </button>
         <button
           type="button"
@@ -184,11 +201,11 @@ export default function LiveHub({
           onClick={() => setStatusFilter(statusFilter === 'upcoming' ? 'all' : 'upcoming')}
           aria-pressed={statusFilter === 'upcoming'}
         >
-          Próximos <span className="status-count">{counts.scheduled}</span>
+          Próximos <span className="status-count">{pillCount(counts.scheduled)}</span>
         </button>
       </div>
 
-      {loading && merged.length === 0 ? (
+      {countsUnknown ? (
         <div className="live-hub-loading">
           <div className="skeleton" style={{ height: 62 }} />
           <div className="skeleton" style={{ height: 62 }} />
@@ -216,7 +233,7 @@ export default function LiveHub({
         >
           O placar volta a se mexer assim que a próxima partida começar.
         </Empty>
-      ) : mode === 'competitions' ? (
+      ) : (
         <div className="live-hub-groups">
           {groups.map((g) => (
             <MatchGroup
@@ -231,17 +248,6 @@ export default function LiveHub({
               {(visible) => visible.map((m) => <ScoreRow key={String(m.id)} match={m} onOpen={onOpenMatch} />)}
             </MatchGroup>
           ))}
-        </div>
-      ) : (
-        <div className="live-hub-groups">
-          {flatVisible.map((m) => (
-            <ScoreRow key={String(m.id)} match={m} onOpen={onOpenMatch} />
-          ))}
-          {filtered.length > FLAT_LIMIT && (
-            <button type="button" className="match-group-more" onClick={() => setFlatExpanded((v) => !v)}>
-              {flatExpanded ? 'Ver menos' : `Ver mais (${filtered.length - FLAT_LIMIT} jogos)`}
-            </button>
-          )}
         </div>
       )}
 

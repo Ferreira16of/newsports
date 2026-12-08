@@ -158,6 +158,14 @@ export function dayChipLabel(dateStr: string): { dow: string; day: number; month
   };
 }
 
+/** "Dezembro de 2026" — só o mês com inicial maiúscula (o `pt-BR`
+ * do Intl devolve "dezembro de 2026" todo minúsculo; `text-transform:
+ * capitalize` no CSS capitalizava também o "de" → "Dezembro De 2026"). */
+export function formatMonthYear(year: number, month: number): string {
+  const raw = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 /** Slug de URL a partir de um texto (título de matéria ou h2 do corpo). */
 export function slugify(text: string): string {
   return text

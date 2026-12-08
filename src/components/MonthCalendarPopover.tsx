@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { monthGrid } from '../lib/dateNav';
-import { todayStr } from '../lib/format';
+import { formatMonthYear, todayStr } from '../lib/format';
 
 /**
  * Calendário mensal em popover (§2.4, Todoist): grade do mês
@@ -48,7 +48,7 @@ export default function MonthCalendarPopover({
     setMonth(d.getMonth());
   };
 
-  const monthName = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
+  const monthName = formatMonthYear(year, month);
   const today = todayStr();
   const dows = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 

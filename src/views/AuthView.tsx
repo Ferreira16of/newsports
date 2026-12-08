@@ -4,6 +4,7 @@ import { LogIn, Mail, UserPlus } from 'lucide-react';
 import { isAuthAvailable, supabase } from '../lib/supabase';
 import { translateAuthError, validateAuthInput } from '../lib/auth-utils';
 import { navigate } from '../lib/router';
+import BrandLogo from '../components/BrandLogo';
 
 type AuthMode = 'login' | 'signup' | 'forgot' | 'reset';
 
@@ -48,7 +49,7 @@ export default function AuthView() {
     return (
       <div className="auth-page">
         <section className="auth-card" aria-label="Login indisponível">
-          <img src="/logo-ns.svg" alt="New Sports" height={36} />
+          <BrandLogo height={36} />
           <h1>Login indisponível</h1>
           <p>
             O login com e-mail e senha ainda não está configurado neste ambiente. Seus times e
@@ -150,7 +151,7 @@ export default function AuthView() {
   return (
     <div className="auth-page">
       <section className="auth-card" aria-label={copy.title}>
-        <img src="/logo-ns.svg" alt="New Sports" height={36} />
+        <BrandLogo height={36} />
         <h1>{copy.title}</h1>
         <p className="auth-subtitle">{copy.subtitle}</p>
 

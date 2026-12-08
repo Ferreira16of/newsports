@@ -1,6 +1,7 @@
 import { CalendarDays, Heart, Home, Newspaper, PenLine, Radio, Zap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Page } from '../lib/router';
+import BrandLogo from './BrandLogo';
 
 /** Rail de ícones 64px (desktop, Plane): NS no topo, 6 rotas, Redação no rodapé. */
 export default function AppRail({
@@ -23,7 +24,7 @@ export default function AppRail({
   return (
     <nav className="app-rail" aria-label="Navegação principal">
       <a className="app-rail-brand" href="/" aria-label="New Sports — início">
-        <img src="/logo-ns.svg" alt="" height={30} />
+        <BrandLogo height={30} alt="" />
       </a>
       {items.map((item) => (
         <a

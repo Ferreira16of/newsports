@@ -133,6 +133,7 @@ export default function App() {
       <AppShell
         route={route}
         live={live}
+        liveLoading={liveLoading}
         unreadCount={unreadCount}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={() => setSidebarCollapsed((v) => !v)}

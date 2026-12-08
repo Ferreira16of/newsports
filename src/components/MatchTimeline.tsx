@@ -1,7 +1,14 @@
 import { Fragment, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { Incident } from '../types';
-import { filterIncidentsByType, type IncidentFilter } from '../lib/match';
+import {
+  filterIncidentsByType,
+  goalsMatchScore,
+  periodEndScore,
+  periodOfIncident,
+  runningScoresAfterGoals,
+  type IncidentFilter,
+} from '../lib/match';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
 
 /**
@@ -32,9 +39,7 @@ function nodeKind(type: Incident['type']): NodeKind {
 }
 
 function periodOf(inc: Incident): string {
-  if (inc.time > 90) return 'Prorrogação';
-  if (inc.time > 45) return '2º tempo';
-  return '1º tempo';
+  return periodOfIncident(inc.time);
 }
 
 export default function MatchTimeline({
@@ -74,6 +79,23 @@ export default function MatchTimeline({
   const order = ['1º tempo', '2º tempo', 'Prorrogação'];
   const ordered = Array.from(groups.entries()).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
 
+  // Placar por período, calculado dos gols reais (item 1): só vale
+  // quando a contagem de gols casa com o placar — com divergência,
+  // nenhum parcial é exibido (o último grupo ainda mostra o placar
+  // real da partida; os anteriores ficam sem parcial, nunca com o
+  // placar final repetido como se fosse o do período).
+  const reconciled = goalsMatchScore(incidents, homeScore, awayScore);
+  const runningById = new Map(
+    runningScoresAfterGoals(incidents).map((r) => [String(r.id), `${r.home} x ${r.away}`]),
+  );
+  const periodScoreText = (period: string): string | null => {
+    if (reconciled) {
+      const [h, a] = periodEndScore(incidents, period as '1º tempo' | '2º tempo' | 'Prorrogação');
+      return `${h} x ${a}`;
+    }
+    return null;
+  };
+
   if (filtered.length === 0) {
     return (
       <p className="match-timeline-empty-filter">Nenhum lance deste tipo nesta partida.</p>
@@ -84,27 +106,27 @@ export default function MatchTimeline({
     <div className="match-timeline">
       {ordered.map(([period, list], groupIdx) => {
         const isCollapsed = Boolean(collapsed[period]);
-        const lastGoal = [...list].reverse().find((i) => i.type === 'goal' && i.homeScore !== undefined);
+        // Último grupo sem reconciliação: o placar real da partida.
+        // Grupos anteriores sem reconciliação: sem parcial (nunca o
+        // placar final repetido — era o "1º TEMPO · 3 x 2").
         const endScore =
-          lastGoal && period !== ordered[ordered.length - 1][0]
-            ? `${lastGoal.homeScore} x ${lastGoal.awayScore}`
-            : homeScore !== undefined
-              ? `${homeScore} x ${awayScore}`
-              : null;
+          periodScoreText(period) ??
+          (period === ordered[ordered.length - 1][0] && homeScore !== undefined
+            ? `${homeScore} x ${awayScore}`
+            : null);
         // Divisor de intervalo entre o 1º e o 2º tempo, com o placar do
-        // intervalo (só quando há gols registrados no jogo — sem dado
-        // de gol, sem placar inventado).
+        // intervalo calculado dos gols do 1º tempo (só quando há gols
+        // registrados e a contagem casa com o placar; sem reconciliação,
+        // "Intervalo" sem placar — nunca "0 X 0" inventado).
         const halftimeDivider =
           period === '2º tempo' && groupIdx > 0 && ordered[groupIdx - 1][0] === '1º tempo'
             ? (() => {
-                const firstHalf = ordered[groupIdx - 1][1];
-                const lastFirstGoal = [...firstHalf].reverse().find((i) => i.type === 'goal' && i.homeScore !== undefined);
                 const anyGoal = incidents.some((i) => i.type === 'goal');
                 if (!anyGoal) return null;
-                const htScore = lastFirstGoal ? `${lastFirstGoal.homeScore} x ${lastFirstGoal.awayScore}` : '0 x 0';
+                const htScore = reconciled ? periodScoreText('1º tempo') : null;
                 return (
                   <div className="match-timeline-halftime" role="separator">
-                    Intervalo · {htScore}
+                    Intervalo{htScore ? ` · ${htScore}` : ''}
                   </div>
                 );
               })()
@@ -132,6 +154,15 @@ export default function MatchTimeline({
                   const itemClasses = ['match-timeline-item'];
                   if (isGoal) itemClasses.push('goal');
                   if (isLatest) itemClasses.push('latest');
+                  // Selo de placar do gol: o corrido calculado (só com
+                  // reconciliação) ou o da fonte, quando ela o traz.
+                  const goalScore = isGoal
+                    ? (reconciled
+                        ? runningById.get(String(inc.id))
+                        : inc.homeScore !== undefined
+                          ? `${inc.homeScore} x ${inc.awayScore}`
+                          : undefined)
+                    : undefined;
                   return (
                     <li key={String(inc.id)} className={itemClasses.join(' ')}>
                       <b className="match-timeline-minute">
@@ -150,11 +181,7 @@ export default function MatchTimeline({
                         </small>
                         {isLatest && <span className="match-timeline-latest">Mais recente</span>}
                       </span>
-                      {isGoal && inc.homeScore !== undefined && (
-                        <span className="match-timeline-score">
-                          {inc.homeScore} x {inc.awayScore}
-                        </span>
-                      )}
+                      {goalScore && <span className="match-timeline-score">{goalScore}</span>}
                     </li>
                   );
                 })}

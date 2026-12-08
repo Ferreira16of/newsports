@@ -112,7 +112,26 @@ function normalizeTournament(name: string | undefined | null): string {
 function teamMatches(sofaName: string, espnName: string, espnShort?: string): boolean {
   const s = normalizeTeamName(sofaName);
   if (!s) return false;
-  return s === normalizeTeamName(espnName) || (espnShort ? s === normalizeTeamName(espnShort) : false);
+  return (
+    teamNamesCompatible(s, normalizeTeamName(espnName)) ||
+    (espnShort ? teamNamesCompatible(s, normalizeTeamName(espnShort)) : false)
+  );
+}
+
+/**
+ * Compatibilidade de nomes de time: iguais, ou um é o outro sem o
+ * sufixo de cidade/qualificador ("Feyenoord" x "Feyenoord Rotterdam").
+ * O limite é a fronteira de palavra — "fey" (sigla FEY) NÃO casa com
+ * "feyenoord". A ambiguidade que sobra (ex.: "Viking FK" x
+ * "Viking FK II") é resolvida pelo resto do casamento (timestamp
+ * exato + torneio + os dois times), nunca só pelo nome.
+ */
+export function teamNamesCompatible(a: string, b: string): boolean {
+  const x = normalizeTeamName(a);
+  const y = normalizeTeamName(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  return x.startsWith(`${y} `) || y.startsWith(`${x} `);
 }
 
 function toSeconds(ts: number): number {
@@ -217,14 +236,22 @@ export async function resolveSofascoreEventId(match: Match): Promise<number | nu
     ...dates.map((d) => `/sport/football/scheduled-events/${d}`),
   ];
   const lists = await Promise.all(paths.map((p) => sofaFetch(p)));
-  for (const list of lists) {
+  for (const [idx, list] of lists.entries()) {
     const found = findEventId(list, match);
     if (found) {
       writeMapCache(cacheKey, found);
+      // Diagnóstico (console, sem poluir a UI): mapeamento resolvido.
+      console.info('[sofascore] mapeamento ok', { match: rawId, eventId: found, via: paths[idx] });
       return found;
     }
   }
   writeMapCache(cacheKey, null);
+  // Diagnóstico: o que foi tentado e quantos eventos cada lista trouxe.
+  console.info('[sofascore] mapeamento falhou', {
+    match: rawId,
+    tentado: paths,
+    eventosPorLista: lists.map((l) => (Array.isArray((l as { events?: unknown })?.events) ? ((l as { events: unknown[] }).events.length) : null)),
+  });
   return null;
 }
 
@@ -506,18 +533,46 @@ export function enrichLineupsWithSofaPhotos(espn: MatchLineups, sofa: MatchLineu
  * minuto + tipo + jogador (entra/sai na substituição). Nenhum lance
  * some: o que só a ESPN tem continua, o que só o Sofascore tem entra
  * (cartões e substituições em tempo real).
+ *
+ * Tolerância de ±1' no minuto: a ESPN e o Sofascore rotulam o mesmo
+ * gol com minutos vizinhos (ESPN 24' x Sofascore 25' no gol do Read;
+ * 76' x 77' no do Stensness; 86' x 87' no do Valente) — sem a
+ * tolerância, o mesmo gol aparecia duas vezes. Quando o duplicado
+ * Sofascore traz o placar corrido (homeScore/awayScore) e o ESPN não,
+ * o placar é copiado para o lance mantido.
  */
 export function mergeIncidents(espn: Incident[], sofa: Incident[]): Incident[] {
-  const key = (i: Incident) =>
-    `${i.time}|${i.type}|${i.player?.name ?? ''}|${i.playerIn?.name ?? ''}|${i.playerOut?.name ?? ''}`;
-  const seen = new Set<string>();
+  const who = (i: Incident) => i.player?.name ?? i.playerIn?.name ?? '';
+  // Mesmo lance, minuto EXATO (dentro de uma fonte o minuto não varia).
+  const sameExact = (a: Incident, b: Incident): boolean => {
+    if (a.type !== b.type || a.isHome !== b.isHome || a.time !== b.time) return false;
+    if (who(a) !== who(b)) return false;
+    if (a.type === 'substitution' && (a.playerOut?.name ?? '') !== (b.playerOut?.name ?? '')) return false;
+    return true;
+  };
+  // Mesmo lance entre FONTES: a tolerância de ±1' só vale aqui (o
+  // minuto ESPN x Sofascore varia 1'); dois gols do mesmo jogador com
+  // 1' de diferença NA MESMA fonte continuam sendo dois gols.
+  const sameCrossSource = (a: Incident, b: Incident): boolean => {
+    if (a.type !== b.type || a.isHome !== b.isHome) return false;
+    if (who(a) !== who(b)) return false;
+    if (a.type === 'substitution' && (a.playerOut?.name ?? '') !== (b.playerOut?.name ?? '')) return false;
+    return Math.abs(a.time - b.time) <= 1;
+  };
   const out: Incident[] = [];
-  for (const i of [...espn, ...sofa]) {
-    const k = key(i);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(i);
-  }
+  const add = (i: Incident, crossSource: boolean) => {
+    const dup = out.find((o) => (crossSource ? sameCrossSource(o, i) : sameExact(o, i)));
+    if (dup) {
+      if (dup.homeScore === undefined && i.homeScore !== undefined) {
+        dup.homeScore = i.homeScore;
+        dup.awayScore = i.awayScore;
+      }
+      return;
+    }
+    out.push({ ...i });
+  };
+  for (const i of espn) add(i, false);
+  for (const i of sofa) add(i, true);
   return out;
 }
 
@@ -590,6 +645,15 @@ export function useSofascoreEnrichment(match: Match | null): SofascoreEnrichment
       }
       const detail = await fetchSofaDetail(eventId);
       if (cancelled) return;
+      // Diagnóstico (console, sem poluir a UI): cada endpoint ok/falha.
+      console.info('[sofascore] enriquecimento', {
+        match: String(match.id),
+        eventId,
+        statistics: detail.stats !== null || detail.groups.length > 0 ? `ok (${detail.groups.length} grupos)` : 'falha',
+        lineups: detail.lineups !== null ? 'ok' : 'falha',
+        incidents: detail.incidents !== null ? `ok (${detail.incidents.length})` : 'falha',
+        h2h: detail.h2h !== null ? `ok (${detail.h2h.length})` : 'falha',
+      });
       setState({ ...detail, eventId, status: 'ready' });
     };
     void load();

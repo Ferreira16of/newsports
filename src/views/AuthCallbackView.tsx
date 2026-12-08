@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { isAuthAvailable, supabase } from '../lib/supabase';
 import { translateAuthError } from '../lib/auth-utils';
 import { navigate } from '../lib/router';
+import BrandLogo from '../components/BrandLogo';
 
 /**
  * /auth/callback — retorno dos links do Supabase Auth (confirmação de
@@ -62,7 +63,7 @@ export default function AuthCallbackView() {
     return (
       <div className="auth-page">
         <section className="auth-card" aria-label="Link inválido">
-          <img src="/logo-ns.svg" alt="New Sports" height={36} />
+          <BrandLogo height={36} />
           <h1>Não foi possível confirmar</h1>
           <p className="inline-alert" role="alert">
             {error || 'O link é inválido ou expirou.'}
@@ -78,7 +79,7 @@ export default function AuthCallbackView() {
   return (
     <div className="auth-page">
       <section className="auth-card" aria-label="Confirmando login">
-        <img src="/logo-ns.svg" alt="New Sports" height={36} />
+        <BrandLogo height={36} />
         <h1>Confirmando...</h1>
         <p className="auth-subtitle">Só um instante enquanto confirmamos seu acesso.</p>
       </section>

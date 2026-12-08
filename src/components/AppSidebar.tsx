@@ -24,12 +24,15 @@ const NEWS_CATEGORIES = [
  */
 export default function AppSidebar({
   live,
+  liveLoading = false,
   collapsed,
   onToggle,
   themeChoice,
   onThemeChange,
 }: {
   live: Match[];
+  /** Primeiro carregamento do ao vivo ainda em curso: sem dado, sem "nenhum jogo". */
+  liveLoading?: boolean;
   collapsed: boolean;
   onToggle: () => void;
   themeChoice?: ThemeChoice;
@@ -94,7 +97,9 @@ export default function AppSidebar({
             <b>{count}</b>
           </a>
         ))}
-        {live.length === 0 && <span className="app-sidebar-empty">Nenhum jogo ao vivo agora</span>}
+        {live.length === 0 && (
+          <span className="app-sidebar-empty">{liveLoading ? 'Carregando jogos ao vivo…' : 'Nenhum jogo ao vivo agora'}</span>
+        )}
       </div>
 
       <div className="app-sidebar-section">

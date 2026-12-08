@@ -34,6 +34,87 @@ export function countIncidentsByType(incidents: Incident[]): Record<IncidentFilt
     others: filterIncidentsByType(incidents, 'others').length,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Placar por período — calculado dos lances reais (item 1)            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Período de um lance, pelas mesmas regras da timeline: até 45' é
+ * 1º tempo; 46'–90' é 2º tempo; acima de 90' é prorrogação. O acréscimo
+ * (45'+2', 90'+3') continua no período do minuto-base.
+ */
+export function periodOfIncident(time: number): '1º tempo' | '2º tempo' | 'Prorrogação' {
+  if (time > 90) return 'Prorrogação';
+  if (time > 45) return '2º tempo';
+  return '1º tempo';
+}
+
+/** Gols de um lado, em ordem cronológica. */
+function sortedGoals(incidents: Incident[]): Incident[] {
+  return incidents
+    .filter((i) => i.type === 'goal')
+    .sort((a, b) => a.time - b.time || (a.addedTime ?? 0) - (b.addedTime ?? 0));
+}
+
+/**
+ * A lista de gols é coerente com o placar quando a contagem de gols
+ * por lado é EXATAMENTE o placar — só então dá para derivar placares
+ * parciais dos lances. Com divergência (fonte incompleta, gol
+ * transitório), nenhum parcial é calculado: inventar parcial seria
+ * repetir o bug do "1º TEMPO · 3 x 2".
+ */
+export function goalsMatchScore(
+  incidents: Incident[],
+  homeScore: number | undefined,
+  awayScore: number | undefined,
+): boolean {
+  if (homeScore === undefined || awayScore === undefined) return false;
+  let home = 0;
+  let away = 0;
+  for (const g of sortedGoals(incidents)) {
+    if (g.isHome) home += 1;
+    else away += 1;
+  }
+  return home === homeScore && away === awayScore;
+}
+
+/**
+ * Placar ao fim de um período, contado dos gols reais do período e
+ * dos anteriores ([casa, fora]). Sem gols até ali, é [0, 0] — fato
+ * derivado da lista completa, não número inventado. Só chamar quando
+ * `goalsMatchScore` for verdadeiro.
+ */
+export function periodEndScore(
+  incidents: Incident[],
+  period: '1º tempo' | '2º tempo' | 'Prorrogação',
+): [number, number] {
+  const order = { '1º tempo': 0, '2º tempo': 1, Prorrogação: 2 } as const;
+  let home = 0;
+  let away = 0;
+  for (const g of sortedGoals(incidents)) {
+    if (order[periodOfIncident(g.time)] > order[period]) continue;
+    if (g.isHome) home += 1;
+    else away += 1;
+  }
+  return [home, away];
+}
+
+/**
+ * Placar corrido gol a gol: para cada gol (cronológico), o placar
+ * logo após ele ([casa, fora]). A timeline usa para o selo de cada
+ * gol quando o incidente não traz `homeScore` (caso ESPN); quando
+ * traz (Sofascore), o valor da fonte prevalece.
+ */
+export function runningScoresAfterGoals(incidents: Incident[]): Array<{ id: number | string; home: number; away: number }> {
+  let home = 0;
+  let away = 0;
+  return sortedGoals(incidents).map((g) => {
+    if (g.isHome) home += 1;
+    else away += 1;
+    return { id: g.id, home, away };
+  });
+}
 /**
  * "Outros jogos da rodada" (MatchDetailView): os outros jogos do
  * mesmo dia e da mesma competição (a lista vem de `getCalendar(dia)`,
@@ -215,6 +296,48 @@ export function canShowPitch(lineups: { home: { starting: LineupPlayer[] }; away
   return layoutPitchPlayers(lineups.home.starting, true) !== null && layoutPitchPlayers(lineups.away.starting, false) !== null;
 }
 
+/**
+ * Banco dividido por quem entrou em campo (item 1): um reserva que
+ * aparece como `playerIn` numa substituição registrada ENTROU — ele
+ * não pode continuar listado no banco como se não tivesse jogado
+ * (caso Diarra: entrou aos 79' e seguia no banco do Feyenoord).
+ * Casa por nome normalizado (o `playerIn` da fonte e o nome do
+ * roster são a mesma string; o normalizado cobre acento/caixa).
+ * Devolve, por lado, os que entraram (com o minuto) e os que ficaram
+ * no banco. Sem incidentes de substituição, o banco volta intacto.
+ */
+export function splitBenchByEntered(
+  players: LineupPlayer[],
+  incidents: Incident[],
+  isHome: boolean,
+): { entered: Array<{ player: LineupPlayer; minute: number; addedTime?: number }>; unused: LineupPlayer[] } {
+  const norm = (s: string) =>
+    String(s ?? '')
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .trim();
+  const enteredAt = new Map<string, { minute: number; addedTime?: number }>();
+  for (const inc of incidents) {
+    if (inc.type !== 'substitution' || inc.isHome !== isHome || !inc.playerIn?.name) continue;
+    const key = norm(inc.playerIn.name);
+    if (!enteredAt.has(key)) {
+      enteredAt.set(key, {
+        minute: inc.time,
+        ...(inc.addedTime !== undefined ? { addedTime: inc.addedTime } : {}),
+      });
+    }
+  }
+  const entered: Array<{ player: LineupPlayer; minute: number; addedTime?: number }> = [];
+  const unused: LineupPlayer[] = [];
+  for (const p of players) {
+    const at = enteredAt.get(norm(p.name));
+    if (at) entered.push({ player: p, minute: at.minute, ...(at.addedTime !== undefined ? { addedTime: at.addedTime } : {}) });
+    else unused.push(p);
+  }
+  return { entered, unused };
+}
+
 /* ------------------------------------------------------------------ */
 /* Contagens e agrupamento (hub / ao vivo / calendário)                */
 /* ------------------------------------------------------------------ */
@@ -257,4 +380,25 @@ export function groupByTournament(matches: Match[]): MatchGroup[] {
   return Array.from(groups.values()).sort((a, b) =>
     (a.country ?? '').localeCompare(b.country ?? '', 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Texto de atualização por estado (item 7)                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Linha "Atualizado às …" da página do jogo, honesta por estado:
+ * só o jogo AO VIVO atualiza sozinho a cada 15 s (o polling também
+ * só roda ao vivo — ver MatchDetailView). Encerrado e agendado dizem
+ * explicitamente que NÃO há atualização automática; prometer 15 s
+ * num jogo encerrado era mentira.
+ */
+export function matchUpdatedLabel(m: Match, lastUpdated: string): string {
+  if (m.status === 'finished') {
+    return `Atualizado às ${lastUpdated} · partida encerrada, sem atualização automática`;
+  }
+  if (m.status === 'notstarted' || m.status === 'scheduled') {
+    return `Atualizado às ${lastUpdated} · partida agendada, sem atualização automática`;
+  }
+  return `Atualizado às ${lastUpdated} · atualiza sozinho a cada 15 s`;
 }

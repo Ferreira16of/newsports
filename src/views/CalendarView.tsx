@@ -9,8 +9,6 @@ import { Empty } from '../components/ui';
 import DateNav from '../components/DateNav';
 import DayListRow from '../components/DayListRow';
 import MatchSummaryPanel from '../components/MatchSummaryPanel';
-import WeekList from '../components/WeekList';
-import WidgetHeading from '../components/WidgetHeading';
 import type { DayStripDay } from '../components/DayStrip';
 
 type StatusFilter = 'ALL' | 'LIVE' | 'FINISHED' | 'SCHEDULED';
@@ -24,8 +22,9 @@ function readDateParam(): string {
 /**
  * Calendário v2 (§6, Craft): DateNav unificada (setas + "Hoje" +
  * calendário mensal + faixa de 7 dias) + segmented de status +
- * DayListRows com grupos v2 e painel lateral + rail "Sua semana" como
- * lista hierárquica de 7 dias. O input nativo de data continua.
+ * DayListRows com grupos v2 e painel lateral. O input nativo de data
+ * continua. O rail "Sua semana" foi REMOVIDO (item 3): a DateNav com a
+ * faixa semanal já é a substituição dele — sem rail, sem buraco.
  */
 export default function CalendarView() {
   const [anchor, setAnchor] = useState(readDateParam());
@@ -35,7 +34,6 @@ export default function CalendarView() {
   const [failedDates, setFailedDates] = useState<string[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
-  const [followedCount, setFollowedCount] = useState(0);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
   const followedTeams = useMemo(() => loadFollowedTeams(), []);
 
@@ -47,10 +45,6 @@ export default function CalendarView() {
   }, []);
 
   const windowDates = useMemo(() => weekWindow(anchor), [anchor]);
-
-  useEffect(() => {
-    setFollowedCount(followedTeams.length);
-  }, [followedTeams]);
 
   useEffect(() => {
     let active = true;
@@ -134,15 +128,6 @@ export default function CalendarView() {
     window.history.replaceState({}, '', `/calendario?data=${date}`);
     document.getElementById('calendar-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-
-  const weekSummary = useMemo(
-    () =>
-      windowDates.map((date) => {
-        const list = days[date];
-        return { date, count: list?.length, hasLive: list ? list.some(isLive) : false };
-      }),
-    [windowDates, days],
-  );
 
   return (
     <div className="calendar-layout">
@@ -251,19 +236,6 @@ export default function CalendarView() {
           Carregar mais dias ↓
         </button>
       </div>
-
-      {/* Rail direito (desktop): "Sua semana" como lista hierárquica. */}
-      <aside className="calendar-rail" aria-label="Sua semana">
-        <section className="widget">
-          <WidgetHeading eyebrow="Próximos 7 dias" title="Sua semana" />
-          <WeekList days={weekSummary} onSelect={selectDay} />
-          {followedCount > 0 && (
-            <a className="text-link" href="/meus-times">
-              Ver os jogos dos seus {followedCount} {followedCount === 1 ? 'time seguido' : 'times seguidos'} →
-            </a>
-          )}
-        </section>
-      </aside>
 
       <MatchSummaryPanel match={selectedMatch} onClose={() => setSelectedMatch(null)} />
     </div>

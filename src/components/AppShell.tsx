@@ -10,6 +10,7 @@ import { saveAccountTheme } from '../lib/account';
 import { supabase } from '../lib/supabase';
 import type { ThemeChoice } from '../lib/theme';
 import AppRail from './AppRail';
+import BrandLogo from './BrandLogo';
 import AppSidebar, { SidebarExpandButton } from './AppSidebar';
 import BottomTabBar from './BottomTabBar';
 import NotificationSheet from './NotificationSheet';
@@ -44,6 +45,7 @@ export function AppFooter() {
 export default function AppShell({
   route,
   live,
+  liveLoading = false,
   unreadCount,
   sidebarCollapsed,
   onToggleSidebar,
@@ -51,6 +53,7 @@ export default function AppShell({
 }: {
   route: Route;
   live: Match[];
+  liveLoading?: boolean;
   unreadCount: number;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
@@ -79,13 +82,13 @@ export default function AppShell({
   return (
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <AppRail page={route.page} liveCount={liveCount} />
-      <AppSidebar live={live} collapsed={sidebarCollapsed} onToggle={onToggleSidebar} themeChoice={choice} onThemeChange={setChoice} />
+      <AppSidebar live={live} liveLoading={liveLoading} collapsed={sidebarCollapsed} onToggle={onToggleSidebar} themeChoice={choice} onThemeChange={setChoice} />
 
       <div className="app-main-wrap">
         {/* Top bar mobile: monograma + busca + sino + menu "…" */}
         <header className="app-topbar app-topbar-mobile">
           <a className="app-topbar-brand" href="/" aria-label="New Sports — início">
-            <img src="/logo-ns.svg" alt="New Sports" height={28} />
+            <BrandLogo height={28} />
           </a>
           <span className="app-topbar-spacer" />
           <button type="button" className="icon-button app-topbar-icon" onClick={openSearchPalette} aria-label="Buscar">

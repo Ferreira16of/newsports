@@ -289,3 +289,46 @@ describe('redesign v2 — temas, painel lateral e grades novas', () => {
     assert.ok(css.includes('.sticky-action-primary { min-width: 0;'), 'primário da barra fixa sem min-width: 0');
   });
 });
+
+describe('home limpa + faixa larga + logo/mês (rodada de correções, itens 0 e 7)', () => {
+  it('FeaturedStrip e WeekList morreram: nada de .featured-strip/.week-list no CSS nem nos componentes', () => {
+    const css = rules();
+    assert.ok(!css.includes('.featured-strip'), 'CSS ainda tem .featured-strip');
+    assert.ok(!css.includes('.week-list'), 'CSS ainda tem .week-list');
+    // Sem comentários: o cabeçalho da HomeView DOCUMENTA a remoção e
+    // cita os nomes — o que não pode voltar é o uso (import/JSX).
+    const noComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const home = noComments(src('src/views/HomeView.tsx'));
+    const calendar = noComments(src('src/views/CalendarView.tsx'));
+    assert.ok(!home.includes('FeaturedStrip'), 'HomeView ainda usa FeaturedStrip');
+    assert.ok(!home.includes('WeekList'), 'HomeView ainda usa WeekList');
+    assert.ok(!calendar.includes('WeekList'), 'CalendarView ainda usa WeekList');
+    assert.ok(!home.includes('Sua semana'), 'HomeView ainda tem "Sua semana"');
+  });
+  it('home não duplica a faixa semanal: nada de "A rodada segue" nem DayStrip na home', () => {
+    const home = src('src/views/HomeView.tsx').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    assert.ok(!home.includes('A rodada segue'), 'home ainda tem a seção duplicada "A rodada segue"');
+    assert.ok(!home.includes('DayStrip'), 'home ainda importa DayStrip (a DateNav do hub já é a faixa)');
+    assert.ok(!home.includes('TodayNumbers'), 'home ainda usa TodayNumbers (duplica as pílulas do hub)');
+  });
+  it('janela larga (≥1600px): layouts alinham à esquerda, sem o buraco de ~250px', () => {
+    const css = rules();
+    const m = css.match(/@media \(min-width: 1600px\)\s*\{([\s\S]*?)\n\}/);
+    assert.ok(m, 'não há @media (min-width: 1600px)');
+    assert.ok(m[1].includes('.home-layout'), 'o @media 1600px não cobre .home-layout');
+    assert.ok(m[1].includes('margin-left: 0'), 'o @media 1600px não alinha à esquerda');
+  });
+  it('logo por tema: BrandLogo existe e o CSS mostra a variante certa por tema', () => {
+    const css = rules();
+    assert.ok(css.includes('[data-theme="light"] .brand-logo-light'), 'CSS não mostra o logo navy no claro');
+    assert.ok(css.includes('[data-theme="light"] .brand-logo-dark'), 'CSS não esconde o logo branco no claro');
+    assert.ok(src('src/components/BrandLogo.tsx').includes('logo-ns-navy.svg'), 'BrandLogo não usa logo-ns-navy.svg');
+    assert.ok(src('src/views/AuthView.tsx').includes('BrandLogo'), '/entrar não usa BrandLogo');
+  });
+  it('título do mês: nada de text-transform: capitalize no cabeçalho do calendário', () => {
+    const css = rules();
+    const head = baseRule(css, '.month-calendar-head b');
+    assert.ok(!head.includes('text-transform'), `.month-calendar-head b ainda capitaliza ("Dezembro De 2026"): ${head.trim()}`);
+    assert.ok(src('src/components/MonthCalendarPopover.tsx').includes('formatMonthYear'), 'popover não usa formatMonthYear');
+  });
+});
