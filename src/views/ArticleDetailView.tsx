@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import DOMPurify from 'dompurify';
 import { Check, ChevronLeft, Share2, Tag } from 'lucide-react';
 import type { Article } from '../types';
-import { getArticle, getArticles } from '../lib/api';
+import { getArticle, getArticles, errorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/format';
-import { ArticleCard, Empty } from '../components/ui';
+import { ArticleCard, Empty, categoryAccent } from '../components/ui';
 
 const SITE_TITLE = 'New Sports — Notícias, placares ao vivo e futebol em tempo real';
 
@@ -69,7 +70,7 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
           /* relacionadas são opcionais */
         }
       } catch (e) {
-        if (active) setError(e instanceof Error ? e.message : 'Matéria não encontrada.');
+        if (active) setError(errorMessage(e, 'Não conseguimos carregar esta matéria.'));
       } finally {
         if (active) setLoading(false);
       }
@@ -151,11 +152,17 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
 
   if (!article) {
     return (
-      <div style={{ maxWidth: 560, margin: '40px auto', textAlign: 'center' }}>
-        <Empty>{error || 'Matéria não encontrada.'}</Empty>
-        <a className="btn btn-primary" href="/noticias" style={{ marginTop: 20 }}>
-          Voltar para Notícias
-        </a>
+      <div style={{ maxWidth: 560, margin: '40px auto' }}>
+        <Empty
+          title="Não conseguimos carregar esta matéria"
+          action={
+            <a className="btn btn-primary" href="/noticias">
+              Voltar para Notícias
+            </a>
+          }
+        >
+          {error || 'Matéria não encontrada.'}
+        </Empty>
       </div>
     );
   }
@@ -200,10 +207,23 @@ export default function ArticleDetailView({ slug }: { slug: string }) {
         </div>
       </header>
 
-      {article.coverImage && <img className="detail-cover" src={article.coverImage} alt={article.title} />}
+      {article.coverImage ? (
+        <img className="detail-cover" src={article.coverImage} alt={article.title} />
+      ) : (
+        /* Sem imagem do admin, o cabeçalho tipográfico é a capa: categoria + monograma NS. */
+        <div
+          className="typo-cover detail-typo"
+          style={{ '--cat-accent': categoryAccent(article.category) } as CSSProperties}
+          aria-hidden="true"
+        >
+          <span className="typo-mono">NS</span>
+          <span className="typo-cat">{article.category}</span>
+          <span className="typo-rule" />
+        </div>
+      )}
 
       {article.tags?.length > 0 && (
-        <div className="tag-row" style={{ maxWidth: 720, margin: '24px auto 0' }}>
+        <div className="tag-row" style={{ maxWidth: 680, margin: '24px auto 0' }}>
           <Tag size={14} style={{ color: 'var(--color-muted)' }} />
           {article.tags.map((t) => (
             <a className="tag-chip" key={t} href={`/noticias?search=${encodeURIComponent(t)}`}>

@@ -88,7 +88,22 @@ export default function QuickNotesView() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <Empty>Nenhuma nota publicada por enquanto.</Empty>
+        <Empty
+          title={category === 'TODAS' ? 'Nenhuma nota publicada por enquanto' : 'Nenhuma nota nesta categoria'}
+          action={
+            category !== 'TODAS' ? (
+              <button className="btn btn-primary" type="button" onClick={() => setCategory('TODAS')}>
+                Ver todas as notas
+              </button>
+            ) : (
+              <a className="btn btn-primary" href="/noticias">
+                Ler as últimas notícias
+              </a>
+            )
+          }
+        >
+          As atualizações curtas do plantão aparecem aqui assim que forem publicadas.
+        </Empty>
       ) : (
         <div className="notes-feed">
           {filtered.map((n) => (

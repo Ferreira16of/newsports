@@ -89,18 +89,22 @@ export default function CalendarView() {
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
-        <button className={`pill ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')} type="button">
-          Todos ({matches.length})
-        </button>
-        <button className={`pill ${statusFilter === 'LIVE' ? 'active-red' : ''}`} onClick={() => setStatusFilter('LIVE')} type="button">
-          ● Ao vivo ({matches.filter(isLive).length})
-        </button>
-        <button className={`pill ${statusFilter === 'FINISHED' ? 'active' : ''}`} onClick={() => setStatusFilter('FINISHED')} type="button">
-          Finalizados ({matches.filter(isFinished).length})
-        </button>
-        <button className={`pill ${statusFilter === 'SCHEDULED' ? 'active' : ''}`} onClick={() => setStatusFilter('SCHEDULED')} type="button">
-          Agendados ({matches.filter(isScheduled).length})
-        </button>
+        {!loading && (
+          <>
+            <button className={`pill ${statusFilter === 'ALL' ? 'active' : ''}`} onClick={() => setStatusFilter('ALL')} type="button">
+              Todos ({matches.length})
+            </button>
+            <button className={`pill ${statusFilter === 'LIVE' ? 'active-red' : ''}`} onClick={() => setStatusFilter('LIVE')} type="button">
+              ● Ao vivo ({matches.filter(isLive).length})
+            </button>
+            <button className={`pill ${statusFilter === 'FINISHED' ? 'active' : ''}`} onClick={() => setStatusFilter('FINISHED')} type="button">
+              Finalizados ({matches.filter(isFinished).length})
+            </button>
+            <button className={`pill ${statusFilter === 'SCHEDULED' ? 'active' : ''}`} onClick={() => setStatusFilter('SCHEDULED')} type="button">
+              Agendados ({matches.filter(isScheduled).length})
+            </button>
+          </>
+        )}
       </div>
 
       <div className="calendar-date">
@@ -120,7 +124,16 @@ export default function CalendarView() {
           <div className="skeleton" style={{ height: 220 }} />
         </div>
       ) : grouped.length === 0 ? (
-        <Empty>Nenhuma partida disponível para esta data.</Empty>
+        <Empty
+          title="Nenhuma partida nesta data"
+          action={
+            <button className="btn btn-primary" type="button" onClick={() => setSelectedDate(todayStr())}>
+              Voltar para hoje
+            </button>
+          }
+        >
+          Não há jogos registrados para este dia. Tente outra data no calendário.
+        </Empty>
       ) : (
         grouped.map(([tournamentName, leagueMatches]) => (
           <section className="tournament-group" key={tournamentName}>

@@ -1,4 +1,5 @@
-import { ArrowRight, Trophy } from 'lucide-react';
+import { ArrowRight, Inbox, Trophy } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Article, Match } from '../types';
 import { formatDateTime, isLive, score, statusLabel } from '../lib/format';
 
@@ -31,6 +32,45 @@ export function TeamLogo({ name, logo, size = 26 }: { name: string; logo?: strin
   );
 }
 
+/** Cor de acento de cada categoria — usada só na capa tipográfica e na faixa dela. */
+export function categoryAccent(category: string): string {
+  switch (category) {
+    case 'Futebol Brasileiro':
+      return '#6EFF3F';
+    case 'Internacional':
+      return '#7CC4FF';
+    case 'Mercado da Bola':
+      return '#FFB224';
+    case 'Champions League':
+      return '#9DB4FF';
+    case 'Libertadores':
+      return '#FF8A5C';
+    case 'Seleção':
+      return '#FFE45C';
+    case 'Geral':
+      return '#93A5BD';
+    default:
+      return '#6EFF3F';
+  }
+}
+
+/**
+ * Capa tipográfica: quando a matéria não tem imagem do admin, a capa é
+ * tipografia sobre navy com a cor da categoria — nunca foto inventada.
+ * `showTitle=false` quando o título já aparece em outro lugar do cartão.
+ */
+export function TypoCover({ article, showTitle = true }: { article: Article; showTitle?: boolean }) {
+  const style = { '--cat-accent': categoryAccent(article.category) } as CSSProperties;
+  return (
+    <div className="typo-cover" style={style} aria-hidden="true">
+      <span className="typo-mono">NS</span>
+      <span className="typo-cat">{article.category}</span>
+      {showTitle && <h3>{article.title}</h3>}
+      <span className="typo-rule" />
+    </div>
+  );
+}
+
 export function MatchCard({ match }: { match: Match }) {
   const live = isLive(match);
   return (
@@ -43,11 +83,11 @@ export function MatchCard({ match }: { match: Match }) {
       <span className="match-score">
         <span className="match-team">
           <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} />
-          <b>{match.homeTeam?.shortName || match.homeTeam?.name}</b>
+          <b>{match.homeTeam?.name}</b>
         </span>
         <strong>{score(match)}</strong>
         <span className="match-team away">
-          <b>{match.awayTeam?.shortName || match.awayTeam?.name}</b>
+          <b>{match.awayTeam?.name}</b>
           <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} />
         </span>
       </span>
@@ -61,16 +101,50 @@ export function MatchCard({ match }: { match: Match }) {
   );
 }
 
+/** Linha densa do feed ao vivo: minuto em destaque, nomes completos, placar grande. */
+export function LiveMatchRow({ match }: { match: Match }) {
+  const live = isLive(match);
+  return (
+    <a className="live-row" href={`/jogo/${encodeURIComponent(String(match.id))}`}>
+      <span className={`live-minute ${live ? '' : 'not-live'}`}>
+        {live && <i aria-hidden="true" />}
+        {statusLabel(match)}
+      </span>
+      <span className="live-team">
+        <TeamLogo name={match.homeTeam?.name ?? ''} logo={match.homeTeam?.logo} size={24} />
+        <b>{match.homeTeam?.name}</b>
+      </span>
+      <strong className="live-score">{score(match)}</strong>
+      <span className="live-team away">
+        <b>{match.awayTeam?.name}</b>
+        <TeamLogo name={match.awayTeam?.name ?? ''} logo={match.awayTeam?.logo} size={24} />
+      </span>
+      <span className="live-meta">
+        {match.round ? <b>{match.round}</b> : null}
+        {formatDateTime(match.startTimestamp)}
+      </span>
+    </a>
+  );
+}
+
 export function ArticleCard({ article, featured = false }: { article: Article; featured?: boolean }) {
+  const hasImage = Boolean(article.coverImage);
   return (
     <a className={`article-card ${featured ? 'featured-card' : ''}`} href={`/noticias/${encodeURIComponent(article.slug)}`}>
       <div className="article-image">
-        {article.coverImage && <img loading="lazy" src={article.coverImage} alt="" />}
-        <span className="category-tag">{article.category}</span>
+        {hasImage ? (
+          <img loading="lazy" src={article.coverImage} alt="" />
+        ) : (
+          <TypoCover article={article} showTitle={!featured} />
+        )}
+        {hasImage && <span className="category-tag">{article.category}</span>}
       </div>
       <div className="article-copy">
-        <small>{formatDateTime(article.publishedAt)}</small>
-        <h3>{article.title}</h3>
+        <small>
+          {article.category} · {formatDateTime(article.publishedAt)}
+        </small>
+        {/* Com capa tipográfica o título já está na capa; sem ela, vai aqui. */}
+        {hasImage || featured ? <h3>{article.title}</h3> : null}
         <p>{article.subtitle}</p>
         <span className="read-more">
           Ler matéria <ArrowRight size={13} />
@@ -80,17 +154,30 @@ export function ArticleCard({ article, featured = false }: { article: Article; f
   );
 }
 
-export function Empty({ children }: { children: string }) {
+/**
+ * Estado vazio / indisponível (padrão Linear): explicação curta + ação útil.
+ * `children` é sempre string — nunca renderiza objeto cru.
+ */
+export function Empty({ children, title, action }: { children: string; title?: string; action?: ReactNode }) {
   return (
     <div className="empty-state">
-      <b>NS</b>
-      <span>{children}</span>
+      <span className="empty-icon" aria-hidden="true">
+        <Inbox size={20} />
+      </span>
+      <span className="empty-mono">New Sports</span>
+      {title ? <h3>{title}</h3> : null}
+      <p>{children}</p>
+      {action ? <div className="empty-action">{action}</div> : null}
     </div>
   );
 }
 
 export function SkeletonCard() {
   return <div className="skeleton" style={{ height: 190 }} aria-hidden="true" />;
+}
+
+export function SkeletonRow() {
+  return <div className="skeleton" style={{ height: 62 }} aria-hidden="true" />;
 }
 
 export function SectionHeading({

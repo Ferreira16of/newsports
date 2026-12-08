@@ -36,6 +36,43 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Converte qualquer valor em mensagem legível; nunca devolve "[object Object]".
+ * Objetos com `message` string (ex.: corpo de erro da Vercel
+ * `{ error: { code: 'NOT_FOUND', message: '...' } }`) rendem a mensagem
+ * aninhada; objetos sem mensagem legível rendem o fallback.
+ */
+function toSafeMessage(value: unknown, fallback: string): string {
+  if (typeof value === 'string') {
+    const text = value.trim();
+    return text !== '' && text !== '[object Object]' ? text : fallback;
+  }
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if (obj.message !== undefined) return toSafeMessage(obj.message, fallback);
+    return fallback;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return fallback;
+}
+
+/**
+ * Mensagem de erro sempre string e legível, para qualquer valor lançado:
+ * Error/ApiError (inclusive com message já corrompida), string, objeto com
+ * `message`/`error`, ou qualquer outro valor (fallback legível).
+ */
+export function errorMessage(err: unknown, fallback = 'Não foi possível carregar os dados. Tente novamente.'): string {
+  if (err instanceof Error) return toSafeMessage(err.message, fallback);
+  if (typeof err === 'string') return toSafeMessage(err, fallback);
+  if (err && typeof err === 'object') {
+    const obj = err as Record<string, unknown>;
+    if (obj.message !== undefined) return toSafeMessage(obj.message, fallback);
+    if (obj.error !== undefined) return toSafeMessage(obj.error, fallback);
+    return fallback;
+  }
+  return fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -49,11 +86,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     let message = `Falha ao carregar dados (${response.status}).`;
     try {
-      const body = await response.json() as { error?: string; message?: string };
-      if (body?.error) message = body.error;
-      else if (body?.message) message = body.message;
+      const body = (await response.json()) as { error?: unknown; message?: unknown };
+      // body.error pode ser string OU objeto (ex.: Vercel 404 NOT_FOUND);
+      // toSafeMessage garante que a mensagem final é sempre string legível.
+      message = toSafeMessage(body?.error ?? body?.message, message);
     } catch {
-      /* mantém a mensagem padrão */
+      /* corpo de erro não-JSON (ex.: página HTML 404 da Vercel): mantém a mensagem padrão */
     }
     throw new ApiError(response.status, message);
   }

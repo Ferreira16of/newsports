@@ -4,6 +4,8 @@ Portal esportivo: notícias, notas rápidas, placares de futebol ao vivo, calend
 
 **Stack:** Vite + React 19 + TypeScript + Tailwind 4 · Express (funções serverless Node na Vercel) · Supabase (Postgres) · Web Push (VAPID) · Agendador no banco (pg_cron, 1/min).
 
+**Design:** tipografia editorial — Red Hat Display (manchetes) + Source Serif 4 (corpo de matéria), via Fontsource (bundle local). Referências de layout no ScreenRove em `src/DESIGN_REFERENCES.md` e `screenrove-build-recipe.json`; identidade NS (navy #0A1E33, neon #6EFF3F, quase-preto #050505).
+
 ## Estrutura
 
 ```

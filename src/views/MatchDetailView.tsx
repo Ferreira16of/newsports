@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { Incident, Match, MatchLineups, MatchStats } from '../types';
-import { followPushMatch, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics } from '../lib/api';
+import { followPushMatch, getMatch, getMatchIncidents, getMatchLineups, getMatchStatistics, errorMessage } from '../lib/api';
 import { formatDateTime, isFinished, isLive, isScheduled, score, statusLabel } from '../lib/format';
 import { getPushEndpoint, loadFollowedMatches, saveFollowedMatches } from '../lib/push';
 import { getLocalizedIncident } from '../utils/sportsTranslator';
@@ -124,7 +124,7 @@ export default function MatchDetailView({ id }: { id: string }) {
       setStats(st);
       setLineups(ln);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Partida não encontrada ou indisponível.');
+      setError(errorMessage(e, 'Não conseguimos carregar esta partida.'));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -172,11 +172,17 @@ export default function MatchDetailView({ id }: { id: string }) {
 
   if (!match) {
     return (
-      <div style={{ maxWidth: 560, margin: '40px auto', textAlign: 'center' }}>
-        <Empty>{error || 'Partida não encontrada.'}</Empty>
-        <a className="btn btn-primary" href="/ao-vivo" style={{ marginTop: 20 }}>
-          Voltar para Ao vivo
-        </a>
+      <div style={{ maxWidth: 560, margin: '40px auto' }}>
+        <Empty
+          title="Não conseguimos carregar esta partida"
+          action={
+            <a className="btn btn-primary" href="/ao-vivo">
+              Voltar para Ao vivo
+            </a>
+          }
+        >
+          {error || 'Partida não encontrada.'}
+        </Empty>
       </div>
     );
   }
@@ -209,19 +215,9 @@ export default function MatchDetailView({ id }: { id: string }) {
           {match.round ? ` · ${match.round}` : ''}
         </span>
         <div style={{ marginTop: 14 }}>
-          <span
-            className={live ? 'live-status' : ''}
-            style={{
-              display: 'inline-block',
-              padding: '5px 12px',
-              background: live ? 'rgba(255,69,58,0.15)' : 'var(--color-panel-2)',
-              border: `1px solid ${live ? 'rgba(255,69,58,0.4)' : 'var(--color-line)'}`,
-              fontSize: 11,
-              fontWeight: 800,
-              letterSpacing: '0.08em',
-            }}
-          >
-            {live ? `● ${statusLabel(match)}` : statusLabel(match)}
+          <span className={`match-minute ${live ? '' : 'not-live'}`}>
+            {live && <i aria-hidden="true" />}
+            {statusLabel(match)}
           </span>
         </div>
 
@@ -287,7 +283,23 @@ export default function MatchDetailView({ id }: { id: string }) {
         {tab === 'incidents' && (
           <div className="incident-list">
             {sortedIncidents.length === 0 ? (
-              <Empty>Os eventos aparecerão quando estiverem disponíveis na fonte.</Empty>
+              <Empty
+                title="Nenhum lance registrado ainda"
+                action={
+                  <button
+                    className="btn btn-ghost"
+                    type="button"
+                    onClick={() => {
+                      setRefreshing(true);
+                      void fetchData();
+                    }}
+                  >
+                    <RefreshCw size={14} /> Atualizar
+                  </button>
+                }
+              >
+                Os eventos desta partida aparecerão aqui quando estiverem disponíveis na fonte.
+              </Empty>
             ) : (
               sortedIncidents.map((inc) => {
                 const localized = getLocalizedIncident(inc, match.homeTeam?.name ?? '', match.awayTeam?.name ?? '');
@@ -350,7 +362,23 @@ export default function MatchDetailView({ id }: { id: string }) {
               })}
             </div>
           ) : (
-            <Empty>Estatísticas indisponíveis para esta partida no momento.</Empty>
+            <Empty
+              title="Estatísticas indisponíveis"
+              action={
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => {
+                    setRefreshing(true);
+                    void fetchData();
+                  }}
+                >
+                  <RefreshCw size={14} /> Tentar novamente
+                </button>
+              }
+            >
+              A fonte não forneceu estatísticas para esta partida. Não exibimos números que não existem.
+            </Empty>
           ))}
 
         {tab === 'lineups' &&
@@ -360,7 +388,23 @@ export default function MatchDetailView({ id }: { id: string }) {
               <LineupCard title={match.awayTeam?.name ?? 'Visitante'} side={lineups.away} />
             </div>
           ) : (
-            <Empty>Escalações indisponíveis para esta partida no momento.</Empty>
+            <Empty
+              title="Escalações indisponíveis"
+              action={
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => {
+                    setRefreshing(true);
+                    void fetchData();
+                  }}
+                >
+                  <RefreshCw size={14} /> Tentar novamente
+                </button>
+              }
+            >
+              A fonte não forneceu as escalações desta partida. Elas aparecem aqui quando forem divulgadas.
+            </Empty>
           ))}
       </section>
     </div>

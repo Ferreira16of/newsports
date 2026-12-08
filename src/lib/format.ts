@@ -81,6 +81,17 @@ export function statusLabel(m: Match): string {
   return m.statusText || '—';
 }
 
+/** "Atualizado agora" / "Atualizado há 12 s" / "Atualizado há 2 min" — selo do feed ao vivo. */
+export function updatedAgoLabel(updatedAtMs: number | null, nowMs = Date.now()): string {
+  if (!updatedAtMs) return 'Atualizando…';
+  const diffSec = Math.max(0, Math.floor((nowMs - updatedAtMs) / 1000));
+  if (diffSec < 5) return 'Atualizado agora mesmo';
+  if (diffSec < 60) return `Atualizado há ${diffSec} s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Atualizado há ${diffMin} min`;
+  return `Atualizado há ${Math.floor(diffMin / 60)} h`;
+}
+
 export function todayStr(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);

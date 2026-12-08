@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Radio, RefreshCw, Search } from 'lucide-react';
+import { CalendarDays, Radio, RefreshCw, Search, Trophy } from 'lucide-react';
 import type { Match } from '../types';
 import { getLiveMatches } from '../lib/api';
-import { isLive } from '../lib/format';
-import { Empty, MatchCard, SkeletonCard } from '../components/ui';
+import { isLive, updatedAgoLabel } from '../lib/format';
+import { Empty, LiveMatchRow, SkeletonRow } from '../components/ui';
 
 export default function LiveMatchesView() {
   const [live, setLive] = useState<Match[]>([]);
@@ -12,13 +12,19 @@ export default function LiveMatchesView() {
   const [refreshing, setRefreshing] = useState(false);
   const [league, setLeague] = useState('TODAS');
   const [query, setQuery] = useState('');
+  // Instante da última atualização bem-sucedida — alimenta o selo "Atualizado há X s".
+  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+  // Relógio local só para o selo envelhecer sem novo fetch.
+  const [now, setNow] = useState(() => Date.now());
 
   const fetchLive = async () => {
     try {
       const data = await getLiveMatches();
       setLive(data.filter(isLive));
+      setLastUpdated(Date.now());
       setError('');
     } catch (e) {
+      // Mantém o último placar na tela; nunca zera a lista por erro de rede.
       setError(e instanceof Error ? e.message : 'Não foi possível carregar os jogos ao vivo.');
     } finally {
       setLoading(false);
@@ -33,8 +39,13 @@ export default function LiveMatchesView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const tournaments = useMemo(
-    () => Array.from(new Set(live.map((m) => m.tournament?.name || 'Outras'))).sort(),
+    () => Array.from(new Set(live.map((m) => m.tournament?.name || 'Outras'))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [live],
   );
 
@@ -49,6 +60,20 @@ export default function LiveMatchesView() {
     return okLeague && okSearch;
   });
 
+  // Agrupa por competição real (quando a fonte traz o nome); sem nome, cai em "Outras".
+  const grouped = useMemo(() => {
+    const groups = new Map<string, Match[]>();
+    for (const m of filtered) {
+      const name = m.tournament?.name || 'Outras';
+      const list = groups.get(name) ?? [];
+      list.push(m);
+      groups.set(name, list);
+    }
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'));
+  }, [filtered]);
+
+  const hasLive = live.length > 0;
+
   return (
     <>
       <div className="page-intro">
@@ -57,14 +82,23 @@ export default function LiveMatchesView() {
         </span>
         <h1>Futebol ao vivo</h1>
         <p>
-          Placares, status e partidas em andamento. {live.length > 0 ? `${live.length} ${live.length === 1 ? 'jogo' : 'jogos'} acontecendo agora.` : ''}
+          Placares, status e partidas em andamento.
+          {!loading && hasLive ? ` ${live.length} ${live.length === 1 ? 'jogo' : 'jogos'} acontecendo agora.` : ''}
         </p>
       </div>
 
       <div className="live-feed-head">
         <i /> PARTIDAS EM ANDAMENTO
         <small>
-          {live.length} jogos
+          {loading ? (
+            'Carregando placares…'
+          ) : hasLive ? (
+            <>
+              {live.length} {live.length === 1 ? 'jogo' : 'jogos'} · {updatedAgoLabel(lastUpdated, now)}
+            </>
+          ) : (
+            'Nenhum jogo ao vivo agora'
+          )}
           <button
             className="icon-button"
             aria-label="Atualizar placares"
@@ -79,7 +113,7 @@ export default function LiveMatchesView() {
         </small>
       </div>
 
-      {live.length > 0 && (
+      {!loading && hasLive && (
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', marginBottom: 20 }}>
           <div className="pill-row" role="group" aria-label="Filtrar por competição" style={{ flex: 1 }}>
             <button className={`pill ${league === 'TODAS' ? 'active' : ''}`} onClick={() => setLeague('TODAS')}>
@@ -105,19 +139,56 @@ export default function LiveMatchesView() {
       )}
 
       {loading ? (
-        <div className="match-grid">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
+        <div style={{ display: 'grid', gap: 8 }}>
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
+          <SkeletonRow />
         </div>
+      ) : !hasLive ? (
+        <Empty
+          title="Nenhuma partida ao vivo agora"
+          action={
+            <a className="btn btn-primary" href="/calendario">
+              <CalendarDays size={15} /> Ver o calendário do dia
+            </a>
+          }
+        >
+          Não há jogos em andamento neste momento. O placar volta a se mexer assim que a próxima partida começar.
+        </Empty>
       ) : filtered.length === 0 ? (
-        <Empty>Nenhuma partida ao vivo agora. Consulte o calendário para ver os próximos jogos.</Empty>
+        <Empty
+          title="Nada por aqui com esses filtros"
+          action={
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                setLeague('TODAS');
+                setQuery('');
+              }}
+            >
+              Limpar filtros
+            </button>
+          }
+        >
+          Nenhum jogo ao vivo corresponde à competição ou à busca atual.
+        </Empty>
       ) : (
-        <div className="match-grid">
-          {filtered.map((m) => (
-            <MatchCard key={String(m.id)} match={m} />
-          ))}
-        </div>
+        grouped.map(([name, matches]) => (
+          <section className="live-group" key={name} aria-label={name}>
+            <h3>
+              <Trophy size={15} /> {name}
+              <small>
+                {matches.length} {matches.length === 1 ? 'jogo' : 'jogos'}
+              </small>
+            </h3>
+            {matches.map((m) => (
+              <LiveMatchRow key={String(m.id)} match={m} />
+            ))}
+          </section>
+        ))
       )}
 
       <a className="btn btn-ghost" href="/calendario" style={{ marginTop: 22 }}>

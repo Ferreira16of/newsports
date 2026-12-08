@@ -3,7 +3,7 @@ import { ArrowRight, CalendarDays, Zap } from 'lucide-react';
 import type { Article, Match, QuickNote } from '../types';
 import { getArticles, getLiveMatches, getNotes } from '../lib/api';
 import { formatDateLong, isLive, timeAgo, todayStr } from '../lib/format';
-import { ArticleCard, Empty, MatchCard, SectionHeading, SkeletonCard } from '../components/ui';
+import { ArticleCard, Empty, MatchCard, SectionHeading, SkeletonCard, TypoCover } from '../components/ui';
 
 export default function HomeView() {
   const [articles, setArticles] = useState<Article[]>([]);
@@ -97,8 +97,13 @@ export default function HomeView() {
             numbered.map((a, i) => (
               <a className="side-story" href={`/noticias/${encodeURIComponent(a.slug)}`} key={a.id}>
                 <b>0{i + 1}</b>
+                <span className="side-thumb" aria-hidden="true">
+                  {a.coverImage ? <img loading="lazy" src={a.coverImage} alt="" /> : <TypoCover article={a} showTitle={false} />}
+                </span>
                 <span>
-                  <small>{a.category}</small>
+                  <small>
+                    {a.category} · {timeAgo(a.publishedAt)}
+                  </small>
                   <strong>{a.title}</strong>
                 </span>
                 <ArrowRight size={14} />
@@ -162,7 +167,18 @@ export default function HomeView() {
           ) : latest.length > 0 ? (
             latest.map((a) => <ArticleCard key={a.id} article={a} />)
           ) : (
-            !loading && <Empty>As notícias serão exibidas aqui assim que forem publicadas.</Empty>
+            !loading && (
+              <Empty
+                title="Ainda não há notícias publicadas"
+                action={
+                  <a className="btn btn-primary" href="/calendario">
+                    Ver o calendário do dia
+                  </a>
+                }
+              >
+                A redação está preparando a cobertura. Enquanto isso, confira os jogos do dia no calendário.
+              </Empty>
+            )
           )}
         </div>
       </section>
@@ -192,7 +208,11 @@ export default function HomeView() {
               </div>
             </article>
           ))}
-          {!notes.length && !loading && <Empty>Novas notas rápidas serão publicadas aqui.</Empty>}
+          {!notes.length && !loading && (
+            <Empty title="Nenhuma nota rápida por enquanto" action={<a className="btn btn-ghost" href="/noticias">Ler as últimas notícias</a>}>
+              As atualizações curtas do plantão aparecem aqui assim que forem publicadas.
+            </Empty>
+          )}
         </div>
       </section>
 

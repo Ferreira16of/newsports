@@ -16,7 +16,7 @@ import {
   savePrefs,
   syncPushPrefs,
 } from '../lib/push';
-import { Empty, MatchCard, TeamLogo } from '../components/ui';
+import { Empty, MatchCard, SkeletonCard, TeamLogo } from '../components/ui';
 
 const POPULAR_CLUBS: Array<{ name: string; state: string; logo: string }> = [
   { name: 'Palmeiras', state: 'SP', logo: 'https://api.sofascore.app/api/v1/team/1963/image' },
@@ -62,6 +62,7 @@ export default function MyTeamsView() {
   const [search, setSearch] = useState('');
   const [customTeam, setCustomTeam] = useState('');
   const [dayMatches, setDayMatches] = useState<Match[]>([]);
+  const [loadingDay, setLoadingDay] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -77,6 +78,8 @@ export default function MyTeamsView() {
         setDayMatches(Array.from(byId.values()));
       } catch {
         /* times populares continuam disponíveis */
+      } finally {
+        if (active) setLoadingDay(false);
       }
       if (isPushSupported()) {
         const sub = await getPushEndpoint();
@@ -311,18 +314,30 @@ export default function MyTeamsView() {
             );
           })}
         </div>
-        {allTeams.length === 0 && <Empty>Nenhum time encontrado para essa busca.</Empty>}
+        {allTeams.length === 0 && (
+          <Empty title="Nenhum time encontrado" action={<a className="btn btn-primary" href="/calendario">Ver o calendário do dia</a>}>
+            Nenhum time corresponde a essa busca. Tente outro nome.
+          </Empty>
+        )}
       </div>
 
       <section>
         <div className="section-heading">
           <div>
             <span className="eyebrow">Hoje</span>
-            <h2>Jogos dos seus times ({followedDayMatches.length})</h2>
+            <h2>Jogos dos seus times{loadingDay ? '' : ` (${followedDayMatches.length})`}</h2>
           </div>
         </div>
-        {followedDayMatches.length === 0 ? (
-          <Empty>Nenhum jogo dos seus times hoje. Siga um time acima para ver as partidas dele aqui.</Empty>
+        {loadingDay ? (
+          <div className="match-grid">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+        ) : followedDayMatches.length === 0 ? (
+          <Empty title="Nenhum jogo dos seus times hoje" action={<a className="btn btn-primary" href="/calendario">Ver todos os jogos de hoje</a>}>
+            Siga um time acima para ver as partidas dele aqui — ou confira o calendário completo do dia.
+          </Empty>
         ) : (
           <div className="match-grid">
             {followedDayMatches.map((m) => (

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Newspaper, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { Article } from '../types';
 import { getArticles } from '../lib/api';
-import { ArticleCard, SkeletonCard } from '../components/ui';
+import { Empty, ArticleCard, SkeletonCard } from '../components/ui';
 
 const CATEGORIES: Array<Article['category'] | 'Todas'> = [
   'Todas',
@@ -109,20 +109,23 @@ export default function NewsListView() {
           <SkeletonCard />
         </div>
       ) : filtered.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '48px 16px' }}>
-          <Newspaper size={40} style={{ color: 'var(--color-faint)', marginBottom: 12 }} />
-          <p style={{ color: 'var(--color-muted)' }}>Nenhuma matéria encontrada para essa busca.</p>
-          <button
-            className="btn btn-ghost"
-            style={{ marginTop: 16 }}
-            onClick={() => {
-              setCategory('Todas');
-              setQuery('');
-            }}
-          >
-            Limpar filtros
-          </button>
-        </div>
+        <Empty
+          title="Nenhuma matéria encontrada"
+          action={
+            <button
+              className="btn btn-primary"
+              type="button"
+              onClick={() => {
+                setCategory('Todas');
+                setQuery('');
+              }}
+            >
+              Limpar filtros
+            </button>
+          }
+        >
+          Nada corresponde a essa busca ou categoria. Limpe os filtros para ver todas as notícias.
+        </Empty>
       ) : (
         <div className="article-grid">
           {filtered.map((a) => (
