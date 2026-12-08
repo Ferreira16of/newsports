@@ -1170,3 +1170,110 @@ acima, escrita na rodada 1 mas só pushada agora.
   histórica (match_events + notificação `GOAL 3 x 3`); path do H2H;
   teste no celular do Anthony; teste 12 (push real) continua
   parcial — pré-existente.
+
+## 12. Rodada 3 de correções do redesign Sofascore (2026-12-08)
+
+Terceira e última rodada do ciclo (commit `8667b484` → `76223324`,
+13 entradas, 0 deletados). Testes 437/437 (eram 406; +31 novos),
+lint limpo, build OK (bundle `index-Cmr4MQpP.js`), produção
+verificada por curl (8 rotas 200, incidents 14, calendário 57/13
+ligas, SW v4).
+
+- **Item 3 — uma só atribuição por jogo (ESPN vence os gols):**
+  as duas verificações tinham visto artilheiros diferentes para o
+  mesmo Viking 3x2 — rodada 1 (ESPN): Askildsen 13', Christiansen
+  19', Read 25', Stensness 77', Valente 87'; rodada 2 (página com
+  enriquecimento): Christiansen 13'/25', Heggheim 19', Slory 77',
+  Christiansen 87'. Com dado fresco (2026-12-08 ~21:00 UTC) o
+  Sofascore (`/event/16939023/incidents`) traz EXATAMENTE os 5
+  gols ESPN, com assistências (Bjørdal 19', Schaken 25', Tripić
+  77') — Heggheim e Slory não aparecem em nenhum ponto do
+  payload. Stats finais também concordam (posse 42,3/57,7 ESPN x
+  42/58 Sofascore, chutes 22x21, escanteios 4x5, faltas 15x14,
+  passes 395x538). Terceira fonte unânime: Flashscore, USA Today,
+  PitchLab, Sportradar, Kooora, mygoal90. O Flashscore ainda
+  confirma o lance do Diarra aos 90'+6 como gol anulado pelo VAR
+  (handball) — coerente com não haver gol dele. A causa exata da
+  lista da rodada 2 não foi determinada (não se reproduz em
+  nenhuma fonte hoje — hipótese: estado transitório do feed ao
+  vivo ou leitura errada na verificação). O fix torna a página
+  imune: `mergeIncidents(espn, sofa, finalScore?)` reescrito —
+  gols casam por minuto (±1') + lado, e o NOME do jogador não
+  entra mais no critério (era isso que duplicava: nomes
+  diferentes = 10 gols num 3x2); desempate em duas passadas
+  (placar corrido, depois minuto livre mais próximo) preserva
+  dois gols reais no mesmo minuto e não duplica quando a lista
+  ESPN está incompleta; trava do placar final só em jogo
+  encerrado (corta só excedente Sofascore, nunca ESPN; ao vivo
+  sem trava). Não-gols: união com `playerNamesMatch`
+  (normalizado: caixa/acento/espaço + nome do meio contido —
+  sem isso o merge devolvia 12 substituições num jogo de 9:
+  "Zlatko Tripic" x "Tripić", "Herman Haugen" x "Herman Johan
+  Haugen", "Van Persie" x "van Persie"). Novo
+  `resolveMatchStats(sofa, espnStats)`: Sofascore só vence
+  quando traz o par completo (flat + grupos); senão a ESPN vale
+  por inteiro — o código antigo misturava flat Sofascore +
+  grupos ESPN. Fixtures novos com o dado real:
+  `sofascore-incidents-16939023.json`,
+  `sofascore-statistics-16939023.json`,
+  `espn-incidents-401915290-final.json`,
+  `espn-statistics-401915290-final.json`.
+- **Item 1 — fotos do Viking (diagnóstico com prova):** o
+  mapeamento resolve (scheduled-tournaments → UCL id 7 →
+  unique-tournament/7/scheduled-events → 16939023) e o Sofascore
+  TEM as fotos — Østbø (35769), Askildsen (954855), Daland
+  (958915) testados com `GET /api/v1/player/{id}/image` → 200
+  binário. A prova de que o caminho não entrega no navegador de
+  verificação: Nacho Ferri (1196903) TAMBÉM tem foto no
+  Sofascore, mas aparece com iniciais — e o headshot ESPN dele é
+  404. Causa restante (não verificável da VM): o fetch ao
+  Sofascore falha no navegador de verificação (IP de datacenter
+  desafiado pelo Cloudflare, igual aos 403 da VM/Vercel — o teste
+  que passou foi no navegador do Anthony, IP residencial) ou o
+  `<img>` falha. Correção aplicada: `sofaPlayerImageUrl` agora
+  usa `img.sofascore.com` (o host que as próprias páginas de
+  jogador do Sofascore embutem) em vez de `www.sofascore.com`.
+  Achado secundário corrigido: `parseSofaLineups` ignora
+  entradas `type: 'missing'` (Roseth #4 e Bjørshol #18, do
+  Viking, eram contados como titulares — 11 + 2 = 13 — e o campo
+  nem montava quando só havia o lineups Sofascore). O merge casa
+  11/11 titulares com os dados reais. Limitação registrada, sem
+  correção deliberada: ESPN grafa "Targhaline" (um L), Sofascore
+  "Targhalline" (dois L) — casamento difuso arriscaria atribuir
+  foto errada; as fotos do Feyenoord vêm da ESPN mesmo.
+- **Item 2 — rosca removida do detalhe:** os cartões por grupo
+  são a apresentação única das estatísticas na página do jogo; o
+  `StatsDonut` continua no `MatchSummaryPanel` (aba Estatísticas
+  do painel lateral) — componente preservado, só o uso duplicado
+  saiu.
+- **Item 4 — "Ver mais" por liga: não é bug.** O mecanismo já
+  existe (`MatchGroup` com `pageSize={10}` + "Ver mais (N
+  jogos)" + "Ver menos", em home, /ao-vivo e calendário) e foi
+  provado por testes novos (`server/match-group.test.ts`). Em
+  08/12 nenhuma liga tinha mais de 10 jogos, por isso o botão
+  não aparecia — correto, não havia jogo oculto. Nenhum botão
+  morto foi adicionado. Observação registrada: no `LiveHub` o
+  `total` do contador vem de `merged` sem filtro de modo/estado,
+  enquanto `matches` é a lista filtrada — com filtro ativo o
+  contador pode ler "3/12" sem paginação (contagem honesta da
+  liga no dia, não jogo oculto).
+- **Achado do coordenador na verificação final — `passAccuracy`
+  do Sofascore era contagem, não %:** `parseSofaStatistics`
+  jogava "Accurate passes" (327/473 no jogo final) direto em
+  `flat.passAccuracy`, e `MatchStatsGroups` formata "Accurate
+  passes" com `%` — o cartão mostraria "327%"/"473%" sempre que
+  o enriquecimento resolvesse. Corrigido: a precisão agora é
+  derivada (100 * accurate/total → 83/88 no fixture final); sem
+  denominador, o flat fica null e a ESPN vale por inteiro. O
+  teste antigo codificava o bug ([83, 91]) e foi atualizado, com
+  2 testes novos (fixture final + sem denominador). A ESPN não
+  tem o problema (a precisão dela já vem em %).
+- **Pendente:** verificação visual no navegador (1366px + 390px)
+  — fotos do Viking NO NAVEGADOR DO ANTHONY (os logs
+  `[sofascore]` do console e a aba Network dizem se o fetch ou
+  o `<img>` falha; o navegador de verificação não consegue
+  resolver isso, pois o IP dele é desafiado como o da VM),
+  cartões sem a rosca, atribuição única; path do H2H segue
+  desconhecido (ausência correta); teste no celular do Anthony
+  (mobile 390px); teste 12 (push real) continua parcial —
+  pré-existente.
