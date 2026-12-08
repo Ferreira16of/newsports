@@ -4,6 +4,7 @@ import { getLiveMatches, getNotifications } from './lib/api';
 import { applyLiveRefresh } from './lib/live';
 import { registerServiceWorker } from './lib/push';
 import { navigate, routeFromPath, type Route } from './lib/router';
+import { AuthProvider } from './lib/auth';
 import AppShell from './components/AppShell';
 import SearchPalette from './components/SearchPalette';
 import HomeView from './views/HomeView';
@@ -15,6 +16,8 @@ import CalendarView from './views/CalendarView';
 import MatchDetailView from './views/MatchDetailView';
 import AdminView from './views/AdminView';
 import MyTeamsView from './views/MyTeamsView';
+import AuthView from './views/AuthView';
+import AuthCallbackView from './views/AuthCallbackView';
 
 export default function App() {
   const [route, setRoute] = useState<Route>(() => routeFromPath(window.location.pathname));
@@ -126,25 +129,29 @@ export default function App() {
   }, []);
 
   return (
-    <AppShell
-      route={route}
-      live={live}
-      unreadCount={unreadCount}
-      sidebarCollapsed={sidebarCollapsed}
-      onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
-    >
-      {route.page === 'home' && <HomeView live={live} />}
-      {route.page === 'news' && <NewsListView />}
-      {route.page === 'article' && route.value && <ArticleDetailView slug={route.value} />}
-      {route.page === 'notes' && <QuickNotesView />}
-      {route.page === 'live' && (
-        <LiveMatchesView live={live} loading={liveLoading} error={liveError} onRefresh={refreshLive} />
-      )}
-      {route.page === 'calendar' && <CalendarView />}
-      {route.page === 'match' && route.value && <MatchDetailView id={route.value} key={route.value} />}
-      {route.page === 'admin' && <AdminView />}
-      {route.page === 'teams' && <MyTeamsView live={live} />}
-      <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} live={live} />
-    </AppShell>
+    <AuthProvider>
+      <AppShell
+        route={route}
+        live={live}
+        unreadCount={unreadCount}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((v) => !v)}
+      >
+        {route.page === 'home' && <HomeView live={live} />}
+        {route.page === 'news' && <NewsListView />}
+        {route.page === 'article' && route.value && <ArticleDetailView slug={route.value} />}
+        {route.page === 'notes' && <QuickNotesView />}
+        {route.page === 'live' && (
+          <LiveMatchesView live={live} loading={liveLoading} error={liveError} onRefresh={refreshLive} />
+        )}
+        {route.page === 'calendar' && <CalendarView />}
+        {route.page === 'match' && route.value && <MatchDetailView id={route.value} key={route.value} />}
+        {route.page === 'admin' && <AdminView />}
+        {route.page === 'teams' && <MyTeamsView live={live} />}
+        {route.page === 'auth' && <AuthView />}
+        {route.page === 'authCallback' && <AuthCallbackView />}
+        <SearchPalette open={searchOpen} onClose={() => setSearchOpen(false)} live={live} />
+      </AppShell>
+    </AuthProvider>
   );
 }

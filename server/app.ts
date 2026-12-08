@@ -15,10 +15,12 @@ import {
   getNotifications,
 } from './store.js';
 import { pollingEngine } from './polling.js';
-import { requireAdmin, requireCronSecret } from './adminAuth.js';
+import { isAdminToken, requireAdmin, requireCronSecret } from './adminAuth.js';
+import { bearerToken, getUserIdFromToken, isSupabaseAuthConfigured } from './auth.js';
 import {
   fanout,
   removeSubscription,
+  sendTestPush,
   toggleFollowMatch,
   toggleFollowTeam,
   upsertSubscription,
@@ -306,17 +308,65 @@ app.post('/api/push/subscribe', async (req: Request, res: Response) => {
   ) {
     return res.status(400).json({ error: 'Subscription inválida.' });
   }
+  // Vínculo com a conta (fase 2): com login, o access token do Supabase é
+  // validado no servidor (GET /auth/v1/user) e a inscrição carrega o
+  // user_id. O user_id enviado pelo cliente NUNCA é confiado. Sem login,
+  // a inscrição fica anônima (user_id null). Token inválido = 401.
+  let userId: string | null = null;
+  const token = bearerToken(req);
+  if (token) {
+    if (!isSupabaseAuthConfigured()) {
+      logError('api/push/subscribe', new Error('SUPABASE_URL/SUPABASE_ANON_KEY ausentes.'));
+      return res.status(500).json({ error: 'Login mal configurado no servidor.' });
+    }
+    userId = await getUserIdFromToken(token);
+    if (!userId) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada. Entre novamente.' });
+    }
+  }
   try {
-    await upsertSubscription({
-      endpoint: sub.endpoint as string,
-      p256dh: keys.p256dh as string,
-      auth: keys.auth as string,
-      prefs: parsePrefs(body.prefs),
-    });
+    await upsertSubscription(
+      {
+        endpoint: sub.endpoint as string,
+        p256dh: keys.p256dh as string,
+        auth: keys.auth as string,
+        prefs: parsePrefs(body.prefs),
+      },
+      userId,
+    );
     res.json({ success: true });
   } catch (error) {
     logError('api/push/subscribe', error);
     res.status(500).json({ error: 'Falha ao salvar subscription.' });
+  }
+});
+
+// POST /api/push/test — notificação de teste (contrato com o frontend).
+// Auth: Bearer <access_token Supabase> (validado no servidor) ou o token
+// de admin do projeto. Usuário logado: envia só às inscrições dele;
+// admin: envia a todas as inscrições. Resposta { sent: number }.
+// Sem login real não há como receber um push de verdade neste ambiente
+// (0 inscrições medidas antes); o teste real com o usuário está documentado.
+app.post('/api/push/test', async (req: Request, res: Response) => {
+  const token = bearerToken(req);
+  if (!token) return res.status(401).json({ error: 'Autenticação necessária.' });
+  let userId: string | null = null;
+  if (!isAdminToken(token)) {
+    if (!isSupabaseAuthConfigured()) {
+      logError('api/push/test', new Error('SUPABASE_URL/SUPABASE_ANON_KEY ausentes.'));
+      return res.status(500).json({ error: 'Login mal configurado no servidor.' });
+    }
+    userId = await getUserIdFromToken(token);
+    if (!userId) {
+      return res.status(401).json({ error: 'Sessão inválida ou expirada. Entre novamente.' });
+    }
+  }
+  try {
+    const sent = await sendTestPush(userId);
+    res.json({ sent });
+  } catch (error) {
+    logError('api/push/test', error);
+    res.status(500).json({ error: 'Falha ao enviar notificação de teste.' });
   }
 });
 

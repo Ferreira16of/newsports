@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bell, MoreHorizontal, Search } from 'lucide-react';
+import { Bell, LogOut, MoreHorizontal, Search, UserRound } from 'lucide-react';
 import type { Match } from '../types';
 import type { Route } from '../lib/router';
 import { formatDateLong, todayStr } from '../lib/format';
+import { useAuth } from '../lib/auth';
 import AppRail from './AppRail';
 import AppSidebar, { SidebarExpandButton } from './AppSidebar';
 import BottomTabBar from './BottomTabBar';
@@ -50,7 +51,16 @@ export default function AppShell({
   children: ReactNode;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const { user, authAvailable, signOut } = useAuth();
   const liveCount = live.length;
+  const avatarLetter = (user?.email?.trim().charAt(0) ?? '?').toUpperCase();
+
+  const handleSignOut = () => {
+    setAccountOpen(false);
+    setMoreOpen(false);
+    void signOut();
+  };
 
   return (
     <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
@@ -92,6 +102,27 @@ export default function AppShell({
               <a href="/admin" onClick={() => setMoreOpen(false)}>
                 Redação
               </a>
+              {authAvailable &&
+                (user ? (
+                  <>
+                    <a href="/meus-times" onClick={() => setMoreOpen(false)}>
+                      Minha conta
+                    </a>
+                    <a
+                      href="/"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        handleSignOut();
+                      }}
+                    >
+                      Sair
+                    </a>
+                  </>
+                ) : (
+                  <a href="/entrar" onClick={() => setMoreOpen(false)}>
+                    Entrar
+                  </a>
+                ))}
             </div>
           )}
         </header>
@@ -113,6 +144,44 @@ export default function AppShell({
             <Bell size={17} />
             {unreadCount > 0 && <span className="app-topbar-dot" aria-label={`${unreadCount} notificações não lidas`} />}
           </a>
+          {!authAvailable ? (
+            <span className="topbar-auth-unavailable" title="Login ainda não configurado neste ambiente">
+              Login indisponível
+            </span>
+          ) : user ? (
+            <span className="topbar-account">
+              <button
+                type="button"
+                className="topbar-avatar"
+                onClick={() => setAccountOpen((v) => !v)}
+                aria-label={`Conta de ${user.email}`}
+                aria-expanded={accountOpen}
+              >
+                {avatarLetter}
+              </button>
+              {accountOpen && (
+                <span className="app-topbar-menu topbar-account-menu">
+                  <span className="topbar-account-email">{user.email}</span>
+                  <a href="/meus-times" onClick={() => setAccountOpen(false)}>
+                    Meus times
+                  </a>
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleSignOut();
+                    }}
+                  >
+                    <LogOut size={13} /> Sair
+                  </a>
+                </span>
+              )}
+            </span>
+          ) : (
+            <a className="btn btn-ghost btn-small topbar-login" href="/entrar">
+              <UserRound size={14} /> Entrar
+            </a>
+          )}
         </header>
 
         <main className="app-main">{children}</main>

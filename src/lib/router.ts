@@ -12,7 +12,9 @@ export type Page =
   | 'calendar'
   | 'match'
   | 'admin'
-  | 'teams';
+  | 'teams'
+  | 'auth'
+  | 'authCallback';
 
 export interface Route {
   page: Page;
@@ -28,6 +30,8 @@ export function routeFromPath(path: string): Route {
   if (path.startsWith('/jogo/')) return { page: 'match', value: decodeURIComponent(path.slice(6)) };
   if (path === '/admin') return { page: 'admin' };
   if (path === '/meus-times') return { page: 'teams' };
+  if (path === '/entrar') return { page: 'auth' };
+  if (path === '/auth/callback') return { page: 'authCallback' };
   return { page: 'home' };
 }
 

@@ -51,6 +51,22 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   }
 }
 
+/**
+ * Access token da sessão (null sem login ou sem Auth configurado).
+ * Import dinâmico de propósito: ./supabase lê import.meta.env (só
+ * existe no bundle Vite) — o import estático quebraria quem importa
+ * push.ts fora do navegador (ex.: src/lib/account.test.ts no node).
+ */
+async function currentAccessToken(): Promise<string | null> {
+  try {
+    const { getAccessToken } = await import('./auth-utils');
+    const { supabase } = await import('./supabase');
+    return await getAccessToken(supabase);
+  } catch {
+    return null;
+  }
+}
+
 function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padding = '='.repeat((4 - (base64.length % 4)) % 4);
   const base64Safe = (base64 + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -82,6 +98,23 @@ export async function enablePush(prefs: UserNotificationPreferences): Promise<Pu
     } catch {
       /* ignora */
     }
+    // Reenvia com o token atual: vincula ao user_id uma inscrição criada
+    // antes do login (upsert por endpoint, sem duplicar).
+    try {
+      await subscribePush(
+        existing,
+        {
+          goals: prefs.goals,
+          cards: prefs.cards,
+          matchStartEnd: prefs.matchStartEnd,
+          articles: prefs.articles,
+          quickNotes: prefs.quickNotes,
+        },
+        await currentAccessToken(),
+      );
+    } catch {
+      /* a subscription local continua válida; o vínculo tenta de novo depois */
+    }
     return existing;
   }
 
@@ -99,13 +132,18 @@ export async function enablePush(prefs: UserNotificationPreferences): Promise<Pu
     applicationServerKey: urlBase64ToUint8Array(vapidKey),
   });
 
-  await subscribePush(subscription, {
-    goals: prefs.goals,
-    cards: prefs.cards,
-    matchStartEnd: prefs.matchStartEnd,
-    articles: prefs.articles,
-    quickNotes: prefs.quickNotes,
-  });
+  // Com login, o token vincula a inscrição ao user_id no servidor.
+  await subscribePush(
+    subscription,
+    {
+      goals: prefs.goals,
+      cards: prefs.cards,
+      matchStartEnd: prefs.matchStartEnd,
+      articles: prefs.articles,
+      quickNotes: prefs.quickNotes,
+    },
+    await currentAccessToken(),
+  );
   try {
     localStorage.setItem(PUSH_ENDPOINT_KEY, subscription.endpoint);
   } catch {
@@ -143,13 +181,17 @@ export async function getPushEndpoint(): Promise<string | null> {
 export async function syncPushPrefs(prefs: UserNotificationPreferences): Promise<void> {
   const subscription = await getSubscription();
   if (!subscription) return;
-  await subscribePush(subscription, {
-    goals: prefs.goals,
-    cards: prefs.cards,
-    matchStartEnd: prefs.matchStartEnd,
-    articles: prefs.articles,
-    quickNotes: prefs.quickNotes,
-  });
+  await subscribePush(
+    subscription,
+    {
+      goals: prefs.goals,
+      cards: prefs.cards,
+      matchStartEnd: prefs.matchStartEnd,
+      articles: prefs.articles,
+      quickNotes: prefs.quickNotes,
+    },
+    await currentAccessToken(),
+  );
 }
 
 /* ---------------- seguidos (localStorage) ---------------- */

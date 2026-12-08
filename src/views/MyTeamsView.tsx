@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellOff, Plus, Search } from 'lucide-react';
+import { Bell, BellOff, LogOut, Plus, Search, Send } from 'lucide-react';
 import type { Match, UserNotificationPreferences } from '../types';
-import { followPushTeam, getCalendar } from '../lib/api';
+import { errorMessage, followPushTeam, getAdminToken, getCalendar, sendTestPush } from '../lib/api';
 import { todayStr } from '../lib/format';
 import { PUSH_PREFS_KEY } from '../lib/push';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import {
+  loadAccountData,
+  saveAccountPrefs,
+  saveAccountTeams,
+} from '../lib/account';
 import {
   DEFAULT_PREFS,
   disablePush,
@@ -72,11 +79,15 @@ const PREF_ITEMS: Array<{
  * enquanto a sidebar mantinha os jogos (mesmo bug do defeito 4).
  */
 export default function MyTeamsView({ live }: { live: Match[] }) {
+  const { user, authAvailable, accessToken, signOut } = useAuth();
   const [section, setSection] = useState<SettingsSection>(() =>
     window.location.hash === '#notificacoes' ? 'activity' : 'teams',
   );
   const [followedTeams, setFollowedTeams] = useState<string[]>(() => loadFollowedTeams());
   const [prefs, setPrefs] = useState<UserNotificationPreferences>(() => loadPrefs());
+  const [accountStatus, setAccountStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [testBusy, setTestBusy] = useState(false);
+  const [testMsg, setTestMsg] = useState('');
   const [prefsChosen, setPrefsChosen] = useState(() => {
     try {
       return localStorage.getItem(PUSH_PREFS_KEY) !== null;
@@ -110,6 +121,29 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
+
+  // Logado: a conta vira a fonte de times + preferências. A primeira
+  // leitura migra o localStorage para a conta (lib/account.ts) e depois
+  // lê de lá; sem login, tudo continua local como antes.
+  useEffect(() => {
+    if (!user || !supabase) return;
+    let active = true;
+    setAccountStatus('loading');
+    loadAccountData(supabase, user.id)
+      .then(({ teams, prefs: accountPrefs, prefsFromAccount }) => {
+        if (!active) return;
+        setFollowedTeams(teams);
+        setPrefs(accountPrefs);
+        if (prefsFromAccount) setPrefsChosen(true);
+        setAccountStatus('ready');
+      })
+      .catch(() => {
+        if (active) setAccountStatus('error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     let active = true;
@@ -171,6 +205,11 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
     const updated = isFollowing ? followedTeams.filter((t) => t !== name) : [...followedTeams, name];
     setFollowedTeams(updated);
     saveFollowedTeams(updated);
+    if (user && supabase) {
+      void saveAccountTeams(supabase, user.id, updated).catch(() => {
+        /* conta fora do ar: o local segue como fonte */
+      });
+    }
     if (!isFollowing) {
       try {
         const endpoint = await getPushEndpoint();
@@ -185,7 +224,29 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
     setPrefs(next);
     savePrefs(next);
     setPrefsChosen(true);
+    if (user && supabase) {
+      void saveAccountPrefs(supabase, user.id, next).catch(() => {
+        /* conta fora do ar: o local segue como fonte */
+      });
+    }
     void syncPushPrefs(next).catch(() => undefined);
+  };
+
+  const handleTestPush = async () => {
+    setTestBusy(true);
+    setTestMsg('');
+    try {
+      const { sent } = await sendTestPush(accessToken ?? undefined);
+      setTestMsg(
+        sent > 0
+          ? `Notificação de teste enviada para ${sent} inscrição(ões) push.`
+          : 'Nenhuma inscrição de push encontrada para enviar o teste. Ative as notificações neste navegador primeiro.',
+      );
+    } catch (err) {
+      setTestMsg(errorMessage(err, 'Não foi possível enviar a notificação de teste. Tente novamente.'));
+    } finally {
+      setTestBusy(false);
+    }
   };
 
   const handleTogglePush = async () => {
@@ -276,6 +337,41 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
       <div className="settings-content">
         {section === 'teams' && (
           <>
+            {/* Conta: entrada do login + estado da migração. */}
+            <section className="account-card" aria-label="Sua conta">
+              {user ? (
+                <>
+                  <div>
+                    <h2>Sua conta</h2>
+                    <p>
+                      {user.email} — seus times e alertas ficam salvos na conta e valem em qualquer aparelho.
+                      {accountStatus === 'loading' && ' Sincronizando com a conta...'}
+                      {accountStatus === 'error' &&
+                        ' Não foi possível sincronizar com a conta agora — seus dados continuam salvos neste navegador.'}
+                    </p>
+                  </div>
+                  <button className="btn btn-ghost" type="button" onClick={() => void signOut()}>
+                    <LogOut size={15} /> Sair
+                  </button>
+                </>
+              ) : authAvailable ? (
+                <>
+                  <div>
+                    <h2>Sua conta</h2>
+                    <p>Entre para salvar seus times e alertas na conta e usá-los em qualquer aparelho.</p>
+                  </div>
+                  <a className="btn btn-primary" href="/entrar?next=/meus-times">
+                    Entrar
+                  </a>
+                </>
+              ) : (
+                <div>
+                  <h2>Sua conta</h2>
+                  <p>Login indisponível no momento — seus times continuam salvos só neste navegador.</p>
+                </div>
+              )}
+            </section>
+
             {showChecklist && <ChecklistCard steps={steps} onStep={handleStep} />}
 
             {/* "Hoje" primeiro: jogos de hoje dos times seguidos como linhas densas. */}
@@ -374,6 +470,33 @@ export default function MyTeamsView({ live }: { live: Match[] }) {
             {!isPushSupported() && (
               <p className="inline-alert" style={{ marginTop: 14 }}>
                 Este navegador não suporta notificações push.
+              </p>
+            )}
+
+            {/* Teste de push: POST /api/push/test com o token da conta. */}
+            <section className="push-test-card" aria-label="Testar notificação">
+              <div>
+                <h2>Testar notificação</h2>
+                <p>Envia uma notificação de teste para as inscrições push desta conta.</p>
+              </div>
+              <button
+                className="btn btn-ghost"
+                type="button"
+                onClick={handleTestPush}
+                disabled={testBusy || (!user && !getAdminToken())}
+              >
+                <Send size={15} />
+                {testBusy ? 'Enviando...' : 'Enviar notificação de teste'}
+              </button>
+            </section>
+            {testMsg && (
+              <p className="inline-info" role="status" style={{ marginTop: 14 }}>
+                {testMsg}
+              </p>
+            )}
+            {!user && !getAdminToken() && (
+              <p className="inline-info" style={{ marginTop: 14 }}>
+                Entre na sua conta para enviar uma notificação de teste.
               </p>
             )}
 

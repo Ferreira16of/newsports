@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Bell, CalendarDays, Goal, Newspaper } from 'lucide-react';
 import type { AppNotification } from '../types';
 import { getNotifications } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { dateGroupLabel, timeAgo } from '../lib/format';
 import EmptyState from './EmptyState';
 
@@ -39,6 +40,7 @@ function notificationHref(n: AppNotification): string | null {
  * Usa só as notificações reais de `GET /api/notifications`.
  */
 export default function NotificationsPanel() {
+  const { user } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -96,6 +98,16 @@ export default function NotificationsPanel() {
           </span>
         )}
       </div>
+
+      {/* Sem inventar filtragem: o backend (/api/notifications) devolve
+          o histórico do portal, sem separar por usuário. Quando logado,
+          mostramos só o estado da conta. */}
+      {user && (
+        <p className="notifications-account" role="note">
+          Logado como {user.email} — este histórico é o do portal; o servidor ainda não separa as
+          notificações por usuário.
+        </p>
+      )}
 
       <div className="segmented notifications-tabs" role="tablist" aria-label="Filtrar notificações">
         {TABS.map((t) => (

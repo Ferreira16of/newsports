@@ -1701,3 +1701,70 @@ form.team-add-row input {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* ---------- autenticação (fase 2) ---------- */
+.auth-page {
+  display: grid;
+  place-items: start center;
+  padding: 48px 16px 64px;
+}
+.auth-card {
+  width: min(440px, 100%);
+  background: var(--color-bg-deep);
+  border: 1px solid var(--color-border);
+  padding: 28px 24px;
+  display: grid;
+  gap: 14px;
+}
+.auth-card h1 { font-size: 24px; font-weight: 800; margin: 0; }
+.auth-card > p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+.auth-subtitle { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+.auth-tabs { width: 100%; }
+.auth-tabs .segmented-btn { flex: 1; justify-content: center; }
+.auth-form { display: grid; gap: 16px; }
+.auth-submit { width: 100%; }
+.auth-field-error { margin: 6px 0 0; color: #ffb4ae; font-size: 12px; }
+.auth-links { display: grid; gap: 8px; justify-items: start; }
+.auth-links p { margin: 0; color: var(--color-text-muted); font-size: 12px; line-height: 1.6; }
+
+/* Conta na top bar (desktop). */
+.topbar-login { text-decoration: none; }
+.topbar-auth-unavailable {
+  font-size: 11px; font-weight: 700; color: var(--color-text-muted);
+  border: 1px dashed var(--color-border-strong); padding: 8px 10px; white-space: nowrap;
+}
+.topbar-account { position: relative; display: inline-flex; }
+.topbar-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--color-accent); color: #fff;
+  border: 1px solid var(--color-accent-light);
+  font-size: 15px; font-weight: 800; cursor: pointer;
+  display: grid; place-items: center;
+}
+.topbar-avatar:hover { background: var(--color-accent-light); }
+.topbar-account-menu { top: 44px; right: 0; }
+.topbar-account-menu a { display: flex; align-items: center; gap: 8px; }
+.topbar-account-email {
+  display: block; padding: 12px 14px; font-size: 12px; font-weight: 700;
+  color: var(--color-text-secondary); border-bottom: 1px solid var(--color-border);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px;
+}
+
+/* Cartão da conta + teste de push (Meus times). */
+.account-card,
+.push-test-card {
+  display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: center;
+  background: var(--color-bg-deep);
+  border: 1px solid var(--color-border);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+.account-card h2, .push-test-card h2 { font-size: 18px; font-weight: 800; margin: 0 0 4px; }
+.account-card p, .push-test-card p { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+
+/* Estado da conta na central de notificações. */
+.notifications-account {
+  margin: 12px 0 0; padding: 10px 12px;
+  background: var(--color-surface-blue); border: 1px solid var(--color-border);
+  color: var(--color-accent-label); font-size: 12px; line-height: 1.6;
+}

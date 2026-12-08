@@ -8,6 +8,13 @@ function safeEqual(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Comparação de token de admin (false quando mal configurado). */
+export function isAdminToken(token: string): boolean {
+  const expected = process.env.ADMIN_TOKEN;
+  if (!expected || expected.length < 24) return false;
+  return safeEqual(token, expected);
+}
+
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const expected = process.env.ADMIN_TOKEN;
   if (!expected || expected.length < 24) {
@@ -19,7 +26,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   const header = req.header('authorization') || '';
   const bearer = header.match(/^Bearer\s+(.+)$/i)?.[1] || '';
   const supplied = req.header('x-admin-token') || bearer;
-  if (!supplied || !safeEqual(supplied, expected)) {
+  if (!supplied || !isAdminToken(supplied)) {
     res.setHeader('WWW-Authenticate', 'Bearer realm="New Sports Admin"');
     res.status(401).json({ error: 'Autenticação administrativa necessária.' });
     return;

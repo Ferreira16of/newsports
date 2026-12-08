@@ -380,8 +380,24 @@ export async function getVapidPublicKey(): Promise<string | null> {
   }
 }
 
-export async function subscribePush(subscription: PushSubscription, prefs: Record<string, boolean>): Promise<void> {
-  await postJson('/api/push/subscribe', { subscription: subscription.toJSON(), prefs });
+/**
+ * Salva a subscription no backend. Com login, envia o access token do
+ * Supabase no Authorization para o servidor validar e vincular a
+ * inscrição ao user_id; sem login, a inscrição fica anônima.
+ */
+export async function subscribePush(
+  subscription: PushSubscription,
+  prefs: Record<string, boolean>,
+  accessToken?: string | null,
+): Promise<void> {
+  await request('/api/push/subscribe', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+    },
+    body: JSON.stringify({ subscription: subscription.toJSON(), prefs }),
+  });
 }
 
 export async function unsubscribePush(endpoint: string): Promise<void> {
@@ -394,4 +410,44 @@ export async function followPushMatch(endpoint: string, matchId: string | number
 
 export async function followPushTeam(endpoint: string, teamName: string): Promise<void> {
   await postJson('/api/push/follow-team', { endpoint, teamName });
+}
+
+/* ---------------- teste de push (contrato com o worker de push) ---------------- */
+
+export interface TestPushResult {
+  sent: number;
+}
+
+/**
+ * POST /api/push/test — contrato: Authorization Bearer com o access
+ * token do Supabase (ou o token de admin, no padrão já usado pelo
+ * admin); resposta { sent: number } ou { error: string }. 404 = o
+ * endpoint ainda não existe no servidor (outro worker implementa).
+ */
+export async function sendTestPush(accessToken?: string): Promise<TestPushResult> {
+  const token = accessToken ?? getAdminToken();
+  let result: TestPushResult;
+  try {
+    result = await request<TestPushResult>('/api/push/test', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({}),
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      throw new ApiError(404, 'O envio de teste ainda não está disponível no servidor.');
+    }
+    throw err;
+  }
+  const maybeError = (result as unknown as { error?: unknown }).error;
+  if (typeof maybeError === 'string') {
+    throw new ApiError(400, maybeError);
+  }
+  if (!result || typeof result.sent !== 'number') {
+    throw new ApiError(0, 'Resposta inesperada do servidor de teste.');
+  }
+  return result;
 }
