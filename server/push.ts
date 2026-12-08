@@ -1,8 +1,8 @@
 // New Sports — Web Push (VAPID) + fanout de notificações.
 // Chaves VAPID do .env. Subscriptions 410/404 são removidas.
 import webpush from 'web-push';
-import { getServiceClient } from './supabase';
-import type { AppNotification, Match } from '../src/types';
+import { getServiceClient } from './supabase.js';
+import type { AppNotification, Match } from '../src/types.js';
 
 export interface PushPrefs {
   goals?: boolean;

@@ -5,7 +5,7 @@
 // seus incidentes registrados sem notificar; depois, só os novos notificam.
 // Isso sobrevive a reinícios serverless (o set em memória do backup não).
 import type { Response } from 'express';
-import { sportsProvider, normalizeStatus } from './provider';
+import { sportsProvider, normalizeStatus } from './provider.js';
 import {
   addNotification,
   getKnownIncidentIds,
@@ -14,12 +14,12 @@ import {
   registerIncident,
   upsertMatch,
   markNotificationSent,
-} from './store';
-import { fanout } from './push';
-import type { AppNotification, Incident, Match } from '../src/types';
+} from './store.js';
+import { fanout } from './push.js';
+import type { AppNotification, Incident, Match } from '../src/types.js';
 
 export { normalizeStatus };
-export { slugify } from './store';
+export { slugify } from './store.js';
 
 export const LIVE_STATUSES = new Set([
   'inprogress',

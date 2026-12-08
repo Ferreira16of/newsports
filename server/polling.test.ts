@@ -6,9 +6,9 @@ import {
   detectScoreChange,
   partitionIncidents,
   normalizeStatus,
-} from './polling';
-import { slugify } from './store';
-import type { Incident } from '../src/types';
+} from './polling.js';
+import { slugify } from './store.js';
+import type { Incident } from '../src/types.js';
 
 describe('detectScoreChange — gol por comparação de placar', () => {
   it('detecta gol do mandante', () => {

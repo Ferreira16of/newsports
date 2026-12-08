@@ -6,7 +6,7 @@ import {
   fromSofascore,
   parseSofascoreLineups,
   parseSofascoreStatistics,
-} from './provider';
+} from './provider.js';
 
 describe('fromEspn — id prefixado e mapeamento', () => {
   const espnEvent = {

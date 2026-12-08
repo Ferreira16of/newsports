@@ -5,8 +5,8 @@
 import express, { type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { app } from './server/app';
-import { pollingEngine } from './server/polling';
+import { app } from './server/app.js';
+import { pollingEngine } from './server/polling.js';
 
 const PORT = Number(process.env.PORT || 3001);
 const POLL_INTERVAL_MS = Number(process.env.POLL_INTERVAL_MS || 60_000);

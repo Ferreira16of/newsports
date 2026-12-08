@@ -3,7 +3,7 @@
 // Erros: 400 entrada inválida, 404 não achado, 502 provedor indisponível.
 // 500 só com log. Nenhum log inclui segredos.
 import express, { type Express, type Request, type Response } from 'express';
-import { sportsProvider, isEspnId, isSofascoreId } from './provider';
+import { sportsProvider, isEspnId, isSofascoreId } from './provider.js';
 import {
   addArticle,
   addNote,
@@ -13,9 +13,9 @@ import {
   getArticles,
   getNotes,
   getNotifications,
-} from './store';
-import { pollingEngine } from './polling';
-import { requireAdmin, requireCronSecret } from './adminAuth';
+} from './store.js';
+import { pollingEngine } from './polling.js';
+import { requireAdmin, requireCronSecret } from './adminAuth.js';
 import {
   fanout,
   removeSubscription,
@@ -24,7 +24,7 @@ import {
   upsertSubscription,
   vapidPublicKey,
   type PushPrefs,
-} from './push';
+} from './push.js';
 
 export const app: Express = express();
 app.disable('x-powered-by');

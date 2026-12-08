@@ -3,8 +3,8 @@
 // inventado aqui: matérias e notas só existem se o admin publicar.
 // (O antigo syncRealSportsNews, que importava manchetes da ESPN e inventava
 // corpo de matéria, foi descartado por completo.)
-import { getServiceClient } from './supabase';
-import type { AppNotification, Article, Incident, Match, QuickNote } from '../src/types';
+import { getServiceClient } from './supabase.js';
+import type { AppNotification, Article, Incident, Match, QuickNote } from '../src/types.js';
 
 export function slugify(title: string): string {
   const slug = title
